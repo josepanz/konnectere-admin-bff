@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.7
+# konnectere:keep (runtime sin npm, corepack ni yarn: el tar embebido de npm trae hallazgos HIGH de Trivy image)
 # Plantilla Konnectere: BFF NestJS. Reemplazar <mod> por el id del módulo (auth, admin, crm).
 ARG NODE_VERSION=24
 ARG PNPM_VERSION=12.29.0
@@ -44,7 +45,10 @@ RUN pnpm prune --prod
 FROM node:${NODE_VERSION}-alpine AS runtime
 ARG MODULE_ID
 ENV NODE_ENV=production PORT=3000 MODULE_ID=${MODULE_ID}
-RUN apk add --no-cache tini
+# Sin npm, corepack ni yarn (no se usan en runtime: el entrypoint es `node`).
+RUN apk add --no-cache tini \
+    && rm -rf /usr/local/lib/node_modules /usr/local/include /usr/local/bin/npm /usr/local/bin/npx \
+              /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* /tmp/* /var/cache/apk/*
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
