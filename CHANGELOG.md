@@ -1,3 +1,9 @@
+## [1.0.1-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.0...v1.0.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **identity:** distinguir 403 de permisos insuficientes del 401 de credenciales en Keycloak ([d36cd1a](https://github.com/josepanz/konnectere-admin-bff/commit/d36cd1acd02db80506e1a791a065ebf9305fb96b))
+
 ## [1.0.1-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.0...v1.0.1-beta.1) (2026-12-12)
 
 ### Bug Fixes
