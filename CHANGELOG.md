@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0) (2026-12-12)
+
+### Features
+
+* **docker:** imagen mínima con targets runtime y migrate, migraciones como Job (ADR 0013) ([6f22dc0](https://github.com/josepanz/konnectere-admin-bff/commit/6f22dc0d39becc55f89b92abb4e5f0be512ab353))
+
 ## [1.2.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0-next.1) (2026-12-12)
 
 ### Features
