@@ -1,0 +1,32 @@
+# Levanta SÓLO este BFF y lo conecta al stack del platform (Postgres, Redis) y a konnectere-auth-bff en el host (:3001).
+#   1) cd ../konnectere-platform/compose && docker compose --profile infra --profile idp up -d
+#   2) export NPM_TOKEN=$(gh auth token)           # token con read:packages (no se imprime ni se guarda en la imagen)
+#   3) docker compose up --build
+# Pensado para Docker Desktop (host.docker.internal). En Linux agregar `extra_hosts: ["host.docker.internal:host-gateway"]`.
+# Para desarrollar con recarga usar `pnpm dev` en el host (ver README).
+name: konnectere-admin-bff
+
+services:
+  admin-bff:
+    build:
+      context: .
+      secrets: [npm_token]
+    image: konnectere-admin-bff:local
+    ports:
+      - '3002:3000'
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_admin
+      REDIS_URL: redis://host.docker.internal:6379
+      IDENTITY_ADMIN_ADAPTER: konnectere-auth
+      AUTH_INTERNAL_URL: http://host.docker.internal:3001/api/auth/v1/internal
+      AUTH_SERVICE_API_KEY: dev-only-admin-bff-service-key
+      SERVICE_API_KEYS: dev-writer:60336405824c0c91ae78056ea2fe8b41e9affd72a82d081471e838ad79f4d35d
+      SYSTEM_MODULES: auth=http://host.docker.internal:3001/api/auth/v1
+    # Migraciones al arrancar (idempotente) y luego la app.
+    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node dist/main.js']
+
+secrets:
+  npm_token:
+    environment: NPM_TOKEN

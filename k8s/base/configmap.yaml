@@ -1,0 +1,16 @@
+# konnectere:keep
+# Variables NO sensibles. Los secretos (DATABASE_URL, REDIS_URL, SESSION_JWT_KEYS, SERVICE_API_KEYS,
+# AUTH_SERVICE_API_KEY, KEYCLOAK_ADMIN_CLIENT_SECRET) van en el Secret `konnectere-admin-bff-secrets` (ver secret.example.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: konnectere-admin-bff
+data:
+  LOG_LEVEL: info
+  TRUST_PROXY: 'true'
+  SWAGGER_ENABLED: 'false'
+  SESSION_STRATEGY: redis
+  IDENTITY_ADMIN_ADAPTER: konnectere-auth
+  AUTH_INTERNAL_URL: http://konnectere-auth-bff/api/auth/v1/internal
+  # id=url del BFF (base con /api/<id>/v1) separados por coma
+  SYSTEM_MODULES: auth=http://konnectere-auth-bff/api/auth/v1

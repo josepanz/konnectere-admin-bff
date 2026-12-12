@@ -1,0 +1,20 @@
+# Plantilla Konnectere. Reemplazar `app` (nombre) por el del repo (ej. konnectere-crm-bff) con sync-templates --name.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/name: konnectere-admin-bff
+      app.kubernetes.io/part-of: konnectere
+    includeSelectors: true
+images:
+  - name: konnectere-admin-bff
+    newName: ghcr.io/josepanz/konnectere-admin-bff
+    newTag: 0.0.0
