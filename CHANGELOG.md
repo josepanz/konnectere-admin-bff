@@ -1,3 +1,9 @@
+## [1.2.0-beta.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0-beta.2...v1.2.0-beta.3) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy espera el Deployment en vez de rollout status -k ([3258ab0](https://github.com/josepanz/konnectere-admin-bff/commit/3258ab0970a4a1af2dd1b9757f4f79d1f4d8f1bf))
+
 ## [1.2.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0-beta.1...v1.2.0-beta.2) (2026-12-12)
 
 ### Bug Fixes
