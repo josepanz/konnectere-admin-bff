@@ -1,3 +1,13 @@
+## [1.1.0](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.4...v1.1.0) (2026-12-12)
+
+### Features
+
+* **ci:** job security (gitleaks, Trivy, jscpd) y refactors para sonarjs y límites de tamaño ([a63d899](https://github.com/josepanz/konnectere-admin-bff/commit/a63d8998f729c23db3d4d842b7cc6b17380932eb))
+
+### Bug Fixes
+
+* **security:** runtime sin npm, corepack ni yarn (hallazgos de Trivy image en el tar de npm) ([99ff142](https://github.com/josepanz/konnectere-admin-bff/commit/99ff14227ec677d443f2f5ec8b67e1f83470ff07))
+
 ## [1.1.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.4...v1.1.0-next.1) (2026-12-12)
 
 ### Features
