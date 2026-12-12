@@ -1,3 +1,9 @@
+## [1.1.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0-beta.1...v1.1.0-beta.2) (2026-12-12)
+
+### Bug Fixes
+
+* **security:** runtime sin npm, corepack ni yarn (hallazgos de Trivy image en el tar de npm) ([99ff142](https://github.com/josepanz/konnectere-admin-bff/commit/99ff14227ec677d443f2f5ec8b67e1f83470ff07))
+
 ## [1.1.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.4...v1.1.0-beta.1) (2026-12-12)
 
 ### Features
