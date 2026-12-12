@@ -1,4 +1,5 @@
-# Ingress sólo desde el namespace del ingress controller; egress a DNS, Redis/Postgres/Keycloak y HTTPS.
+# Ingress desde el ingress controller y desde pods del ecosistema (part-of: konnectere);
+# egress a DNS, Redis/Postgres/Keycloak, HTTPS y a pods del ecosistema.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -16,7 +17,7 @@ spec:
       ports:
         - port: 3000
         - port: 8080
-    # Otros BFFs del ecosistema (POST /internal/audit-events)
+    # Otros servicios del ecosistema (M2M entre BFFs)
     - from:
         - podSelector:
             matchLabels:
@@ -37,4 +38,10 @@ spec:
         - { port: 8080, protocol: TCP }
         - { port: 8443, protocol: TCP }
         - { port: 443, protocol: TCP }
-        - { port: 3000, protocol: TCP } # API interna de auth-bff y health de los demás BFFs
+    # M2M hacia otros servicios del ecosistema
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: konnectere
+      ports:
+        - { port: 3000, protocol: TCP }
