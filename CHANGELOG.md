@@ -1,3 +1,9 @@
+## [1.1.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.4...v1.1.0-beta.1) (2026-12-12)
+
+### Features
+
+* **ci:** job security (gitleaks, Trivy, jscpd) y refactors para sonarjs y límites de tamaño ([a63d899](https://github.com/josepanz/konnectere-admin-bff/commit/a63d8998f729c23db3d4d842b7cc6b17380932eb))
+
 ## [1.0.4](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.3...v1.0.4) (2026-12-12)
 
 ### Bug Fixes
