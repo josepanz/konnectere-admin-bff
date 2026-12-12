@@ -45,32 +45,41 @@ function detailOf(body: unknown, fallback: string): string {
   return fallback;
 }
 
+function isRetryableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function buildRequest(
+  url: string,
+  opts: RequestOptions,
+): { target: string; headers: Record<string, string>; body: string | undefined } {
+  const target = new URL(url);
+  for (const [key, value] of Object.entries(opts.query ?? {})) {
+    if (value !== undefined) target.searchParams.set(key, String(value));
+  }
+  const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
+  if (opts.body === undefined) return { target: target.toString(), headers, body: opts.rawBody };
+  headers['content-type'] = 'application/json';
+  return { target: target.toString(), headers, body: JSON.stringify(opts.body) };
+}
+
 /** Cliente JSON con timeout, reintento corto y traducción de errores del upstream a problem+json. */
 export class HttpJson {
   constructor(private readonly options: HttpJsonOptions) {}
 
   async request<T = unknown>(method: string, url: string, opts: RequestOptions = {}): Promise<T> {
-    const target = new URL(url);
-    for (const [key, value] of Object.entries(opts.query ?? {})) {
-      if (value !== undefined) target.searchParams.set(key, String(value));
-    }
-    const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
-    let body: string | undefined = opts.rawBody;
-    if (opts.body !== undefined) {
-      body = JSON.stringify(opts.body);
-      headers['content-type'] = 'application/json';
-    }
+    const { target, headers, body } = buildRequest(url, opts);
     const attempts = (IDEMPOTENT.has(method) ? this.options.retries : 0) + 1;
     let lastError: unknown;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       try {
-        const response = await this.options.fetch(target.toString(), {
+        const response = await this.options.fetch(target, {
           method,
           headers,
           ...(body !== undefined ? { body } : {}),
           signal: AbortSignal.timeout(this.options.timeoutMs),
         });
-        if ([502, 503, 504].includes(response.status) && attempt < attempts) {
+        if (isRetryableStatus(response.status) && attempt < attempts) {
           await sleep(this.options.retryDelayMs ?? 150);
           continue;
         }
@@ -81,13 +90,17 @@ export class HttpJson {
         if (attempt < attempts) await sleep(this.options.retryDelayMs ?? 150);
       }
     }
+    throw this.transportFailure(lastError);
+  }
+
+  /** Error de transporte tras agotar los intentos: timeout => 504, cualquier otro => 502. */
+  private transportFailure(lastError: unknown): HttpException {
     const timeout =
       lastError instanceof Error &&
       (lastError.name === 'TimeoutError' || lastError.name === 'AbortError');
-    if (timeout) {
-      throw new GatewayTimeoutException(`${this.options.service} no respondió a tiempo`);
-    }
-    throw new BadGatewayException(`${this.options.service} no disponible`);
+    return timeout
+      ? new GatewayTimeoutException(`${this.options.service} no respondió a tiempo`)
+      : new BadGatewayException(`${this.options.service} no disponible`);
   }
 
   private async handle<T>(response: Response, raw: boolean): Promise<T | Response | undefined> {

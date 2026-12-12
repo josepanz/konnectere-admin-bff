@@ -114,13 +114,18 @@ export class InMemorySettingsRepository extends SettingsRepository {
   readonly log: SettingHistoryRow[] = [];
   private seq = 0;
 
-  private push(key: string, oldValue: unknown, newValue: unknown, by: string, requestId?: string) {
+  private push(
+    key: string,
+    change: { oldValue: unknown; newValue: unknown },
+    by: string,
+    requestId?: string,
+  ) {
     this.seq += 1;
     this.log.push({
       id: `00000000-0000-7000-8000-${String(this.seq).padStart(12, '0')}`,
       key,
-      oldValue: oldValue ?? null,
-      newValue: newValue ?? null,
+      oldValue: change.oldValue ?? null,
+      newValue: change.newValue ?? null,
       changedBy: by,
       changedAt: new Date(),
       requestId: requestId ?? null,
@@ -134,7 +139,7 @@ export class InMemorySettingsRepository extends SettingsRepository {
     return this.rows.get(key) ?? null;
   }
   async set(key: string, value: unknown, by: string, requestId?: string) {
-    this.push(key, this.rows.get(key)?.value, value, by, requestId);
+    this.push(key, { oldValue: this.rows.get(key)?.value, newValue: value }, by, requestId);
     const row = { key, value, updatedAt: new Date(), updatedBy: by };
     this.rows.set(key, row);
     return row;
@@ -143,7 +148,7 @@ export class InMemorySettingsRepository extends SettingsRepository {
     const previous = this.rows.get(key);
     if (!previous) return false;
     this.rows.delete(key);
-    this.push(key, previous.value, null, by, requestId);
+    this.push(key, { oldValue: previous.value, newValue: null }, by, requestId);
     return true;
   }
   async history(key: string, limit: number, cursor?: string) {
