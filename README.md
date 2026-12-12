@@ -100,6 +100,14 @@ Plantilla en [`.env.template`](./.env.template).
 
 Adaptador `keycloak`: el cliente de servicio necesita los roles de `realm-management` `view-users`, `manage-users`,
 `query-users`, `view-realm`, `manage-realm`, `view-clients`, `manage-clients` y `view-events` (listar eventos).
+El realm de dev del platform 1.3.0 (client scope `kc-admin-api`) otorga `view-users`, `manage-users`, `query-users`,
+`view-realm`, `view-clients`, `query-clients`, `view-events` y `query-groups`: alcanza para listar usuarios y asignarles
+roles de realm, pero **crear roles y asignar permisos a un rol (composites) responde 502/403** hasta sumar `manage-realm`
+y `manage-clients` a la service account `konnectere-admin-bff`. El token y la Admin API usan la misma `KEYCLOAK_BASE_URL`
+(el issuer depende del host: `localhost` y `127.0.0.1` no son intercambiables).
+
+Smoke real (2026-12-12, Keycloak 26.8 del compose): listar usuarios, detalle, asignar y quitar un rol de realm a un usuario
+OK; crear rol y `PUT /roles/:id/permissions` con permisos nuevos: 502 por `manage-realm` faltante en el realm.
 
 ## Permisos del módulo
 
