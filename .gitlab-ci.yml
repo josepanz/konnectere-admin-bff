@@ -111,10 +111,14 @@ test:
 build:
   extends: .setup
   stage: build
-  script: [pnpm build]
+  script:
+    - pnpm build
+    # Presupuesto de bundle (opcional, como en GitHub): se activa al agregar bundle-budget.json y scripts/check-bundle-size.mjs.
+    - '[ ! -f bundle-budget.json ] || [ ! -f scripts/check-bundle-size.mjs ] || node scripts/check-bundle-size.mjs'
   artifacts:
     expire_in: 1 day
-    paths: [dist/]
+    paths:
+      - dist/
 
 release:
   extends: .setup
@@ -159,8 +163,12 @@ docker:
       esac
     - |
       TARGET_ARGS=""
+      TARGET_ARGS="--target runtime"
       docker build $TARGET_ARGS -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" .
     - docker push --all-tags "$IMAGE"
+    # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `$IMAGE-migrate`.
+    - docker build --target migrate -t "$IMAGE-migrate:$VERSION" -t "$IMAGE-migrate:$CHANNEL" .
+    - docker push --all-tags "$IMAGE-migrate"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
   needs: [release]
@@ -175,6 +183,7 @@ trivy:image:
     TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
   script:
     - trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$CI_REGISTRY_IMAGE:$VERSION"
+    - trivy image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$CI_REGISTRY_IMAGE-migrate:$VERSION"
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $DOCKER_BUILD == "true"
   needs: [release, docker]
@@ -211,8 +220,21 @@ trivy:image:
         echo "  - name: $BASE_IMAGE"
         echo "    newName: $CI_REGISTRY_IMAGE"
         echo "    newTag: \"$VERSION\""
+        echo "  - name: $BASE_IMAGE-migrate"
+        echo "    newName: $CI_REGISTRY_IMAGE-migrate"
+        echo "    newTag: \"$VERSION\""
       } > "$WRAP/kustomization.yaml"
       kubectl kustomize "$WRAP" > /dev/null
+      # Migraciones (ADR 0013): el Job se borra y se recrea (spec.template es inmutable), se espera a que termine y sólo
+      # entonces se aplica el resto. Si el Job falla, falla el despliegue y el Deployment no se toca.
+      JOB="$NAME-migrate"
+      kubectl -n "$NAMESPACE" delete job "$JOB" --ignore-not-found --wait=true
+      kubectl apply -k "$WRAP" -l app.kubernetes.io/component=migrate
+      if ! kubectl -n "$NAMESPACE" wait --for=condition=complete --timeout=330s "job/$JOB"; then
+        echo "La migración no terminó correctamente"
+        kubectl -n "$NAMESPACE" logs "job/$JOB" --tail=100 || true
+        exit 1
+      fi
       kubectl apply -k "$WRAP"
       kubectl -n "$NAMESPACE" rollout status "deployment/$NAME" --timeout=180s
 
