@@ -1,3 +1,15 @@
+## [1.0.4-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.3...v1.0.4-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy de GitLab fija la versión de la imagen ([3495e3c](https://github.com/josepanz/konnectere-admin-bff/commit/3495e3c41194b88ec079992dc071cb4307864f34))
+
+## [1.0.4-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.3...v1.0.4-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy de GitLab fija la versión de la imagen ([3495e3c](https://github.com/josepanz/konnectere-admin-bff/commit/3495e3c41194b88ec079992dc071cb4307864f34))
+
 ## [1.0.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.2...v1.0.3) (2026-12-12)
 
 ### Bug Fixes
