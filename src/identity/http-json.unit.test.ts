@@ -63,6 +63,15 @@ describe('HttpJson', () => {
     ).rejects.toMatchObject({ status: expected });
   });
 
+  it('distingue credenciales rechazadas (401) de permisos insuficientes (403)', async () => {
+    await expect(
+      client(async () => res(401, {}), 0).request('GET', 'http://x.test'),
+    ).rejects.toThrow('credenciales de servicio (401)');
+    await expect(
+      client(async () => res(403, {}), 0).request('GET', 'http://x.test'),
+    ).rejects.toThrow('no tiene los permisos necesarios');
+  });
+
   it('propaga el detail del upstream y soporta cuerpos no JSON', async () => {
     await expect(
       client(async () => res(409, { detail: 'duplicado' }), 0).request('GET', 'http://x.test'),
