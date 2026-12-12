@@ -16,66 +16,63 @@ export interface SettingDefinition {
   max?: number;
 }
 
+interface SettingHead {
+  key: string;
+  group: string;
+  description: string;
+}
+
 const str = (
-  key: string,
-  group: string,
-  description: string,
-  def: string,
-  max: number,
-  extra: Pick<SettingDefinition, 'format'> = {},
-  schema: z.ZodType<string> = z.string().max(max),
+  head: SettingHead,
+  spec: {
+    def: string;
+    max: number;
+    format?: SettingDefinition['format'];
+    schema?: z.ZodType<string>;
+  },
 ): SettingDefinition => ({
-  key,
-  group,
-  description,
+  ...head,
   type: 'string',
-  schema,
-  default: def,
-  max,
-  ...extra,
+  schema: spec.schema ?? z.string().max(spec.max),
+  default: spec.def,
+  max: spec.max,
+  ...(spec.format ? { format: spec.format } : {}),
 });
 
 const num = (
-  key: string,
-  group: string,
-  description: string,
-  def: number,
-  min: number,
-  max: number,
+  head: SettingHead,
+  spec: { def: number; min: number; max: number },
 ): SettingDefinition => ({
-  key,
-  group,
-  description,
+  ...head,
   type: 'number',
-  schema: z.number().int().min(min).max(max),
-  default: def,
-  min,
-  max,
+  schema: z.number().int().min(spec.min).max(spec.max),
+  default: spec.def,
+  min: spec.min,
+  max: spec.max,
 });
 
 /** Claves válidas de configuración del sistema. Agregar una nueva = agregar una entrada aquí. */
 export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   str(
-    'general.appName',
-    'general',
-    'Nombre visible de la plataforma',
-    'Konnectere',
-    80,
-    {},
-    z.string().trim().min(1).max(80),
+    { key: 'general.appName', group: 'general', description: 'Nombre visible de la plataforma' },
+    { def: 'Konnectere', max: 80, schema: z.string().trim().min(1).max(80) },
   ),
   str(
-    'general.supportEmail',
-    'general',
-    'Email de soporte mostrado a los usuarios',
-    'soporte@example.test',
-    254,
-    { format: 'email' },
-    z.email().max(254),
+    {
+      key: 'general.supportEmail',
+      group: 'general',
+      description: 'Email de soporte mostrado a los usuarios',
+    },
+    { def: 'soporte@example.test', max: 254, format: 'email', schema: z.email().max(254) },
   ),
-  str('general.maintenanceBanner', 'general', 'Aviso global (vacío = sin aviso)', '', 200, {
-    format: 'textarea',
-  }),
+  str(
+    {
+      key: 'general.maintenanceBanner',
+      group: 'general',
+      description: 'Aviso global (vacío = sin aviso)',
+    },
+    { def: '', max: 200, format: 'textarea' },
+  ),
   {
     key: 'general.defaultLocale',
     group: 'general',
@@ -86,22 +83,29 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     options: ['es', 'en'],
   },
   num(
-    'security.sessionIdleMinutes',
-    'security',
-    'Inactividad máxima de sesión (informativo para los BFFs)',
-    30,
-    5,
-    1440,
+    {
+      key: 'security.sessionIdleMinutes',
+      group: 'security',
+      description: 'Inactividad máxima de sesión (informativo para los BFFs)',
+    },
+    { def: 30, min: 5, max: 1440 },
   ),
   num(
-    'security.passwordMinLength',
-    'security',
-    'Largo mínimo de contraseña recomendado',
-    12,
-    8,
-    64,
+    {
+      key: 'security.passwordMinLength',
+      group: 'security',
+      description: 'Largo mínimo de contraseña recomendado',
+    },
+    { def: 12, min: 8, max: 64 },
   ),
-  num('audit.retentionDays', 'audit', 'Días de retención de la auditoría', 365, 30, 3650),
+  num(
+    {
+      key: 'audit.retentionDays',
+      group: 'audit',
+      description: 'Días de retención de la auditoría',
+    },
+    { def: 365, min: 30, max: 3650 },
+  ),
   {
     key: 'features.betaModules',
     group: 'features',

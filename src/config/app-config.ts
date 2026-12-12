@@ -1,5 +1,6 @@
 import { parseServiceApiKeys } from '@konnectere/bff-kit';
 import { z } from 'zod';
+import { stripTrailingSlashes } from '../common/strip-slashes.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
@@ -124,20 +125,22 @@ function parseModules(raw: string): SystemModuleConfig[] {
       if (!/^[a-z][a-z0-9-]*$/.test(id) || !/^https?:\/\//.test(url)) {
         throw new ConfigError('SYSTEM_MODULES debe tener el formato id=url[,id=url]');
       }
-      return { id, url: url.replace(/\/+$/, '') };
+      return { id, url: stripTrailingSlashes(url) };
     });
 }
 
-/** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
-export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+type Env = z.infer<typeof envSchema>;
+
+function parseEnv(env: Record<string, string | undefined>): Env {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(env)'}: ${i.message}`);
     throw new ConfigError(`Configuración inválida:\n- ${issues.join('\n- ')}`);
   }
-  const e = parsed.data;
-  const isProduction = e.NODE_ENV === 'production';
+  return parsed.data;
+}
 
+function buildSession(e: Env): AppConfig['session'] {
   if (e.SESSION_STRATEGY === 'redis' && !e.REDIS_URL) {
     throw new ConfigError('SESSION_STRATEGY=redis requiere REDIS_URL');
   }
@@ -145,48 +148,70 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (e.SESSION_STRATEGY === 'jwt' && jwtKeys.length === 0) {
     throw new ConfigError('SESSION_STRATEGY=jwt requiere SESSION_JWT_KEYS');
   }
+  return {
+    strategy: e.SESSION_STRATEGY,
+    ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
+    jwtKeys,
+    ...(e.SESSION_JWT_ACTIVE_KID ? { jwtActiveKid: e.SESSION_JWT_ACTIVE_KID } : {}),
+    ...(e.SESSION_JWT_MAX_BYTES ? { jwtMaxBytes: e.SESSION_JWT_MAX_BYTES } : {}),
+  };
+}
 
-  let serviceKeys: ReadonlyMap<string, string>;
+function parseKeys(raw: string | undefined): ReadonlyMap<string, string> {
   try {
-    serviceKeys = parseServiceApiKeys(e.SERVICE_API_KEYS);
+    return parseServiceApiKeys(raw);
   } catch (error) {
     throw new ConfigError(error instanceof Error ? error.message : 'SERVICE_API_KEYS inválida');
   }
+}
 
+function authIdentity(e: Env): NonNullable<AppConfig['identity']['auth']> {
+  if (!e.AUTH_INTERNAL_URL || !e.AUTH_SERVICE_API_KEY) {
+    throw new ConfigError(
+      'IDENTITY_ADMIN_ADAPTER=konnectere-auth requiere AUTH_INTERNAL_URL y AUTH_SERVICE_API_KEY',
+    );
+  }
+  return { baseUrl: stripTrailingSlashes(e.AUTH_INTERNAL_URL), apiKey: e.AUTH_SERVICE_API_KEY };
+}
+
+function keycloakIdentity(e: Env): NonNullable<AppConfig['identity']['keycloak']> {
+  if (
+    !e.KEYCLOAK_BASE_URL ||
+    !e.KEYCLOAK_REALM ||
+    !e.KEYCLOAK_ADMIN_CLIENT_ID ||
+    !e.KEYCLOAK_ADMIN_CLIENT_SECRET
+  ) {
+    throw new ConfigError(
+      'IDENTITY_ADMIN_ADAPTER=keycloak requiere KEYCLOAK_BASE_URL, KEYCLOAK_REALM, KEYCLOAK_ADMIN_CLIENT_ID y KEYCLOAK_ADMIN_CLIENT_SECRET',
+    );
+  }
+  return {
+    baseUrl: stripTrailingSlashes(e.KEYCLOAK_BASE_URL),
+    realm: e.KEYCLOAK_REALM,
+    clientId: e.KEYCLOAK_ADMIN_CLIENT_ID,
+    clientSecret: e.KEYCLOAK_ADMIN_CLIENT_SECRET,
+    permissionClients: e.KEYCLOAK_PERMISSION_CLIENTS ?? [],
+  };
+}
+
+function buildIdentity(e: Env): AppConfig['identity'] {
   const identity: AppConfig['identity'] = {
     adapter: e.IDENTITY_ADMIN_ADAPTER,
     timeoutMs: e.IDENTITY_HTTP_TIMEOUT_MS,
     retries: e.IDENTITY_HTTP_RETRIES,
   };
-  if (e.IDENTITY_ADMIN_ADAPTER === 'konnectere-auth') {
-    if (!e.AUTH_INTERNAL_URL || !e.AUTH_SERVICE_API_KEY) {
-      throw new ConfigError(
-        'IDENTITY_ADMIN_ADAPTER=konnectere-auth requiere AUTH_INTERNAL_URL y AUTH_SERVICE_API_KEY',
-      );
-    }
-    identity.auth = {
-      baseUrl: e.AUTH_INTERNAL_URL.replace(/\/+$/, ''),
-      apiKey: e.AUTH_SERVICE_API_KEY,
-    };
-  } else {
-    if (
-      !e.KEYCLOAK_BASE_URL ||
-      !e.KEYCLOAK_REALM ||
-      !e.KEYCLOAK_ADMIN_CLIENT_ID ||
-      !e.KEYCLOAK_ADMIN_CLIENT_SECRET
-    ) {
-      throw new ConfigError(
-        'IDENTITY_ADMIN_ADAPTER=keycloak requiere KEYCLOAK_BASE_URL, KEYCLOAK_REALM, KEYCLOAK_ADMIN_CLIENT_ID y KEYCLOAK_ADMIN_CLIENT_SECRET',
-      );
-    }
-    identity.keycloak = {
-      baseUrl: e.KEYCLOAK_BASE_URL.replace(/\/+$/, ''),
-      realm: e.KEYCLOAK_REALM,
-      clientId: e.KEYCLOAK_ADMIN_CLIENT_ID,
-      clientSecret: e.KEYCLOAK_ADMIN_CLIENT_SECRET,
-      permissionClients: e.KEYCLOAK_PERMISSION_CLIENTS ?? [],
-    };
-  }
+  if (e.IDENTITY_ADMIN_ADAPTER === 'konnectere-auth') identity.auth = authIdentity(e);
+  else identity.keycloak = keycloakIdentity(e);
+  return identity;
+}
+
+/** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
+  const e = parseEnv(env);
+  const isProduction = e.NODE_ENV === 'production';
+  const session = buildSession(e);
+  const serviceKeys = parseKeys(e.SERVICE_API_KEYS);
+  const identity = buildIdentity(e);
 
   return {
     nodeEnv: e.NODE_ENV,
@@ -196,13 +221,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     trustProxy: e.TRUST_PROXY,
     swaggerEnabled: e.SWAGGER_ENABLED ?? !isProduction,
     databaseUrl: e.DATABASE_URL,
-    session: {
-      strategy: e.SESSION_STRATEGY,
-      ...(e.REDIS_URL ? { redisUrl: e.REDIS_URL } : {}),
-      jwtKeys,
-      ...(e.SESSION_JWT_ACTIVE_KID ? { jwtActiveKid: e.SESSION_JWT_ACTIVE_KID } : {}),
-      ...(e.SESSION_JWT_MAX_BYTES ? { jwtMaxBytes: e.SESSION_JWT_MAX_BYTES } : {}),
-    },
+    session,
     rateLimit: { ttlMs: e.RATE_LIMIT_TTL_SECONDS * 1000, max: e.RATE_LIMIT_MAX },
     serviceKeys,
     identity,
