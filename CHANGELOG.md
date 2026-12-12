@@ -1,14 +1,38 @@
-## [1.2.0-beta.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0-beta.2...v1.2.0-beta.3) (2026-12-12)
+## [1.2.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.1...v1.2.2) (2026-12-12)
 
 ### Bug Fixes
 
 * **ci:** el deploy espera el Deployment en vez de rollout status -k ([3258ab0](https://github.com/josepanz/konnectere-admin-bff/commit/3258ab0970a4a1af2dd1b9757f4f79d1f4d8f1bf))
 
-## [1.2.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0-beta.1...v1.2.0-beta.2) (2026-12-12)
+## [1.2.2-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.1...v1.2.2-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** el deploy espera el Deployment en vez de rollout status -k ([3258ab0](https://github.com/josepanz/konnectere-admin-bff/commit/3258ab0970a4a1af2dd1b9757f4f79d1f4d8f1bf))
+
+## [1.2.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0...v1.2.1) (2026-12-12)
 
 ### Bug Fixes
 
 * **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([7c278c7](https://github.com/josepanz/konnectere-admin-bff/commit/7c278c7d7069f39ed9a17f8097c9f28b37c84a39))
+
+## [1.2.1-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0...v1.2.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([7c278c7](https://github.com/josepanz/konnectere-admin-bff/commit/7c278c7d7069f39ed9a17f8097c9f28b37c84a39))
+
+## [1.2.0](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0) (2026-12-12)
+
+### Features
+
+* **docker:** imagen mínima con targets runtime y migrate, migraciones como Job (ADR 0013) ([6f22dc0](https://github.com/josepanz/konnectere-admin-bff/commit/6f22dc0d39becc55f89b92abb4e5f0be512ab353))
+
+## [1.2.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0-next.1) (2026-12-12)
+
+### Features
+
+* **docker:** imagen mínima con targets runtime y migrate, migraciones como Job (ADR 0013) ([6f22dc0](https://github.com/josepanz/konnectere-admin-bff/commit/6f22dc0d39becc55f89b92abb4e5f0be512ab353))
 
 ## [1.2.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0-beta.1) (2026-12-12)
 
