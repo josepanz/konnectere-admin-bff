@@ -7,7 +7,19 @@
 name: konnectere-admin-bff
 
 services:
+  admin-bff-migrate:
+    build:
+      context: .
+      target: migrate
+      secrets: [npm_token]
+    image: konnectere-admin-bff-migrate:local
+    environment:
+      DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_admin
+
   admin-bff:
+    depends_on:
+      admin-bff-migrate:
+        condition: service_completed_successfully
     build:
       context: .
       secrets: [npm_token]
@@ -24,8 +36,6 @@ services:
       AUTH_SERVICE_API_KEY: dev-only-admin-bff-service-key
       SERVICE_API_KEYS: dev-writer:60336405824c0c91ae78056ea2fe8b41e9affd72a82d081471e838ad79f4d35d
       SYSTEM_MODULES: auth=http://host.docker.internal:3001/api/auth/v1
-    # Migraciones al arrancar (idempotente) y luego la app.
-    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node dist/main.js']
 
 secrets:
   npm_token:
