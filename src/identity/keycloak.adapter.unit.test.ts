@@ -270,3 +270,30 @@ describe('KeycloakAdapter', () => {
     expect(setup(() => undefined).adapter.capabilities().adapter).toBe('keycloak');
   });
 });
+
+describe('KeycloakAdapter: una sola base URL', () => {
+  it('el token y la Admin API se piden al mismo origen (el issuer del token depende del host)', async () => {
+    const origins: string[] = [];
+    const fetch = async (url: string) => {
+      const u = new URL(url);
+      origins.push(u.origin);
+      if (u.pathname.endsWith('/protocol/openid-connect/token')) {
+        return Response.json({ access_token: 'tok', expires_in: 60 });
+      }
+      return Response.json([]);
+    };
+    const adapter = new KeycloakAdapter({
+      baseUrl: 'http://localhost:8081',
+      realm: 'r1',
+      clientId: 'c',
+      clientSecret: 's',
+      permissionClients: [],
+      timeoutMs: 500,
+      retries: 0,
+      fetch,
+    });
+    await adapter.listUsers({ limit: 5 });
+    expect(origins.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(origins)).toEqual(new Set(['http://localhost:8081']));
+  });
+});
