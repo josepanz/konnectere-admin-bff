@@ -1,0 +1,153 @@
+import {
+  Controller,
+  Get,
+  Inject,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+  Body,
+  Headers,
+} from '@nestjs/common';
+import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import {
+  CurrentService,
+  type ServiceIdentity,
+  RequirePermissions,
+  ServiceAuthGuard,
+  type RequestLike,
+} from '@konnectere/bff-kit';
+import type { Response } from 'express';
+import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
+import { parseOrBadRequest } from '../common/zod.js';
+import { UserAuth } from '../common/user-auth.js';
+import { auditEventBody, auditListQuery, idempotencyKey } from './audit.dto.js';
+import { AuditService } from './audit.service.js';
+import { csvRow } from './csv.js';
+import { BadRequestException } from '@nestjs/common';
+
+const CSV_HEADER = [
+  'id',
+  'occurredAt',
+  'actorUserId',
+  'actorProvider',
+  'action',
+  'resourceType',
+  'resourceId',
+  'module',
+  'outcome',
+  'requestId',
+  'source',
+  'metadata',
+];
+
+@ApiTags('audit')
+@Controller('audit-events')
+@UserAuth()
+export class AuditController {
+  constructor(
+    private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  @Get()
+  @RequirePermissions('admin:audit.read')
+  @ApiOperation({
+    summary: 'Eventos de auditoría (cursor, filtros actor/module/action/outcome/from/to)',
+  })
+  list(@Query() query: unknown) {
+    return this.audit.list(parseOrBadRequest(auditListQuery, query));
+  }
+
+  @Get('export.csv')
+  @RequirePermissions('admin:audit.read')
+  @ApiOperation({ summary: 'Exporta el filtro a CSV en streaming (tope AUDIT_EXPORT_MAX_ROWS)' })
+  async exportCsv(
+    @Query() query: unknown,
+    @Req() req: RequestLike,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { limit: _limit, cursor: _cursor, ...filter } = parseOrBadRequest(auditListQuery, query);
+    res.status(200);
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'content-disposition',
+      `attachment; filename="audit-events-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    res.setHeader('cache-control', 'no-store');
+    res.write('﻿' + csvRow(CSV_HEADER));
+    let rows = 0;
+    try {
+      for await (const event of this.audit.stream(filter, this.config.auditExportMaxRows)) {
+        if (res.destroyed) return;
+        rows += 1;
+        const ok = res.write(
+          csvRow([
+            event.id,
+            event.occurredAt,
+            event.actor.userId,
+            event.actor.provider,
+            event.action,
+            event.resource.type,
+            event.resource.id,
+            event.module,
+            event.outcome,
+            event.requestId,
+            event.source,
+            event.metadata,
+          ]),
+        );
+        if (!ok) await new Promise<void>((resolve) => res.once('drain', resolve));
+      }
+    } finally {
+      res.end();
+      const session = req.session;
+      if (session) {
+        await this.audit.recordOwn({
+          actor: { userId: session.userId, provider: session.provider },
+          action: 'audit.export',
+          resource: { type: 'audit-events' },
+          outcome: 'success',
+          metadata: { rows, filter: JSON.parse(JSON.stringify(filter)) as Record<string, unknown> },
+          occurredAt: new Date(),
+        });
+      }
+    }
+  }
+}
+
+@ApiTags('internal')
+@Controller('internal/audit-events')
+@UseGuards(ServiceAuthGuard)
+@SkipThrottle()
+@ApiSecurity('api-key')
+export class InternalAuditController {
+  constructor(private readonly audit: AuditService) {}
+
+  @Post()
+  @ApiHeader({ name: 'X-Api-Key', required: true })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary: 'Registra un evento de auditoría de otro BFF (M2M, idempotente)',
+    description:
+      '201 { id, duplicate: false } la primera vez; 200 { id, duplicate: true } si la Idempotency-Key ya existía con el mismo cuerpo; 409 si el cuerpo difiere.',
+  })
+  async ingest(
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @CurrentService() service: ServiceIdentity,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (!key) throw new BadRequestException('Falta el header Idempotency-Key');
+    const parsedKey = parseOrBadRequest(idempotencyKey, key);
+    const result = await this.audit.ingest(
+      parseOrBadRequest(auditEventBody, body),
+      parsedKey,
+      service.id,
+    );
+    res.status(result.duplicate ? 200 : 201);
+    return result;
+  }
+}
