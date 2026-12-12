@@ -1,3 +1,15 @@
+## [1.0.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.2...v1.0.3) (2026-12-12)
+
+### Bug Fixes
+
+* **deploy:** fija la imagen por nombre completo para que el override de versión aplique ([2e8e0ae](https://github.com/josepanz/konnectere-admin-bff/commit/2e8e0ae1843f8232f830472a6ed1088f8adc1e18))
+
+## [1.0.3-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.2...v1.0.3-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **deploy:** fija la imagen por nombre completo para que el override de versión aplique ([2e8e0ae](https://github.com/josepanz/konnectere-admin-bff/commit/2e8e0ae1843f8232f830472a6ed1088f8adc1e18))
+
 ## [1.0.3-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.2...v1.0.3-beta.1) (2026-12-12)
 
 ### Bug Fixes
