@@ -73,5 +73,25 @@ jobs:
           # y un override por el nombre corto no encontraría nada (se desplegaría el tag 0.0.0).
           image="ghcr.io/${{ github.repository }}"
           kustomize edit set image "${image}=${image}:${{ inputs.version }}"
+          kustomize edit set image "${image}-migrate=${image}-migrate:${{ inputs.version }}"
+          # Migraciones (ADR 0013): el Job se borra y se recrea (spec.template es inmutable), se espera a que termine
+          # y sólo entonces se aplica el resto. Si el Job falla, falla el despliegue y el Deployment no se toca.
+          namespace="$(kubectl kustomize . | awk '/^  namespace:/ {print $2; exit}')"
+          job="${IMAGE_NAME}-migrate"
+          kubectl -n "$namespace" delete job "$job" --ignore-not-found --wait=true
+          kubectl apply -k . -l app.kubernetes.io/component=migrate
+          status=running
+          for _ in $(seq 1 60); do
+            succeeded="$(kubectl -n "$namespace" get job "$job" -o jsonpath='{.status.succeeded}')"
+            failed="$(kubectl -n "$namespace" get job "$job" -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}')"
+            if [ "$succeeded" = "1" ]; then status=ok; break; fi
+            if [ "$failed" = "True" ]; then status=failed; break; fi
+            sleep 5
+          done
+          if [ "$status" != "ok" ]; then
+            echo "::error::La migración terminó en estado '$status'"
+            kubectl -n "$namespace" logs "job/$job" --tail=100 || true
+            exit 1
+          fi
           kubectl apply -k .
           kubectl rollout status -k . --timeout=180s
