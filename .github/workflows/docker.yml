@@ -68,6 +68,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: runtime
           load: true
           tags: scan-runtime:ci
           platforms: linux/amd64
@@ -117,6 +118,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: runtime
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -133,4 +135,89 @@ jobs:
         with:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      # Imagen de migraciones de Prisma (target `migrate`, ADR 0013): mismos tags, nombre `<repo>-migrate`.
+      - id: meta-migrate
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-migrate
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ inputs.version }}
+            type=raw,value=latest,enable=${{ inputs.ref == 'master' }}
+            type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
+            type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
+            type=sha,format=short
+      # Escaneo previo al push (Trivy image, ADR 0014): construye local (sin SBOM/provenance, que no se pueden cargar),
+      # falla ante HIGH/CRITICAL con fix disponible y sólo entonces se publica. La caché deja el build final casi gratis.
+      - name: Construir imagen de migraciones para escanear
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          load: true
+          tags: scan-migrate:ci
+          platforms: linux/amd64
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Trivy image imagen de migraciones (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-migrate:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          limit-severities-for-sarif: true
+          output: trivy-migrate.sarif
+          exit-code: '0'
+      - name: Subir SARIF de Trivy (imagen de migraciones)
+        if: github.event.repository.private == false || vars.SECURITY_SARIF_UPLOAD == 'true'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-migrate.sarif
+          category: trivy-image-migrate
+      - name: Trivy image imagen de migraciones (gate)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scan-migrate:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          output: trivy-migrate.txt
+          exit-code: '1'
+      - name: Resumen de Trivy (imagen de migraciones)
+        if: always()
+        run: |
+          {
+            echo '### Trivy image imagen de migraciones (HIGH, CRITICAL con fix)'
+            echo '```'
+            cat trivy-migrate.txt 2>/dev/null || echo 'sin salida'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: build-migrate
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrate
+          push: true
+          tags: ${{ steps.meta-migrate.outputs.tags }}
+          labels: ${{ steps.meta-migrate.outputs.labels }}
+          platforms: linux/amd64
+          cache-from: type=gha,scope=migrate
+          cache-to: type=gha,scope=migrate,mode=max
+          sbom: true
+          provenance: mode=max
+          secrets: |
+            npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/attest-build-provenance@v4
+        continue-on-error: true
+        with:
+          subject-name: ghcr.io/${{ github.repository }}-migrate
+          subject-digest: ${{ steps.build-migrate.outputs.digest }}
           push-to-registry: true

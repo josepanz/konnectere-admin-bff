@@ -1,0 +1,10 @@
+# Componente `migrate` (ADR 0013): Job de migraciones de Prisma. Lo incluye cada overlay con
+# `components: [../../components/migrate]` (sync-templates lo agrega al detectar el target `migrate`).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - job-migrate.yaml
+images:
+  - name: konnectere-admin-bff-migrate
+    newName: ghcr.io/josepanz/konnectere-admin-bff-migrate
+    newTag: 0.0.0
