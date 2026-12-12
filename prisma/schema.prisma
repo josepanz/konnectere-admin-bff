@@ -1,0 +1,66 @@
+// Esquema de konnectere-admin-bff. Postgres 18 (uuidv7() nativo).
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AuditOutcome {
+  success
+  failure
+}
+
+/// Auditoría central append-only (un trigger impide UPDATE y DELETE). uuidv7() ordena por tiempo y sirve de cursor.
+model AuditEvent {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  occurredAt     DateTime     @map("occurred_at") @db.Timestamptz(3)
+  receivedAt     DateTime     @default(now()) @map("received_at") @db.Timestamptz(3)
+  actorUserId    String       @map("actor_user_id")
+  actorProvider  String       @map("actor_provider")
+  action         String
+  resourceType   String       @map("resource_type")
+  resourceId     String?      @map("resource_id")
+  module         String
+  outcome        AuditOutcome
+  metadata       Json?
+  requestId      String?      @map("request_id")
+  /// `admin-bff` para las mutaciones propias o el id del servicio M2M que reportó el evento.
+  source         String
+  idempotencyKey String?      @unique @map("idempotency_key")
+  /// SHA-256 del cuerpo recibido: detecta reutilización de la clave con otro contenido.
+  bodyHash       String?      @map("body_hash")
+
+  @@index([occurredAt])
+  @@index([actorUserId, id])
+  @@index([module, action, id])
+  @@map("audit_event")
+}
+
+/// Valor vigente de un setting del sistema (las claves válidas están definidas en código).
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy String   @map("updated_by")
+
+  @@map("setting")
+}
+
+/// Historial append-only de cambios de settings.
+model SettingHistory {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  key       String
+  oldValue  Json?    @map("old_value")
+  newValue  Json?    @map("new_value")
+  changedBy String   @map("changed_by")
+  changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+  requestId String?  @map("request_id")
+
+  @@index([key, id])
+  @@map("setting_history")
+}
