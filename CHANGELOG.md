@@ -1,3 +1,15 @@
+## [1.0.2-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.1...v1.0.2-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** actions a su último major (platform 1.3.3) ([6bd0251](https://github.com/josepanz/konnectere-admin-bff/commit/6bd0251587e9f04a85483a4a6417637b2b0b5fc9))
+
+## [1.0.2-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.1...v1.0.2-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** actions a su último major (platform 1.3.3) ([6bd0251](https://github.com/josepanz/konnectere-admin-bff/commit/6bd0251587e9f04a85483a4a6417637b2b0b5fc9))
+
 ## [1.0.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.0.0...v1.0.1) (2026-12-12)
 
 ### Bug Fixes

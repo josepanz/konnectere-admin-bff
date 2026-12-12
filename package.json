@@ -1,6 +1,6 @@
 {
   "name": "konnectere-admin-bff",
-  "version": "1.0.1",
+  "version": "1.0.2-next.1",
   "private": true,
   "description": "konnectere: BFF de administración (usuarios, roles, permisos, auditoría central, configuración)",
   "license": "MIT",
