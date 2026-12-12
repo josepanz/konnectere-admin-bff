@@ -38,7 +38,7 @@ jobs:
     environment: ${{ inputs.ref == 'master' && 'production' || inputs.ref }}
     env:
       KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
-      # Debe coincidir con images[].name del kustomization (sync-templates lo personaliza con el nombre del repo).
+      # Nombre del repo = nombre base de los recursos k8s (sync-templates los personaliza con --name).
       IMAGE_NAME: ${{ github.event.repository.name }}
     steps:
       - name: Verificar credenciales de cluster
@@ -69,6 +69,9 @@ jobs:
           esac
           cd "k8s/overlays/$overlay"
           kubectl kustomize . >/dev/null
-          kustomize edit set image "${IMAGE_NAME}=ghcr.io/${{ github.repository }}:${{ inputs.version }}"
+          # Las imágenes se fijan por su nombre COMPLETO: los `images:` de la base ya reescribieron `app` a ghcr.io/...:0.0.0,
+          # y un override por el nombre corto no encontraría nada (se desplegaría el tag 0.0.0).
+          image="ghcr.io/${{ github.repository }}"
+          kustomize edit set image "${image}=${image}:${{ inputs.version }}"
           kubectl apply -k .
           kubectl rollout status -k . --timeout=180s
