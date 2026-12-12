@@ -1,3 +1,9 @@
+## [1.2.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.0-beta.1...v1.2.0-beta.2) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** ServiceAccount del Deployment y del Job de migracion, y plantilla de GitLab actualizada ([7c278c7](https://github.com/josepanz/konnectere-admin-bff/commit/7c278c7d7069f39ed9a17f8097c9f28b37c84a39))
+
 ## [1.2.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.1.0...v1.2.0-beta.1) (2026-12-12)
 
 ### Features
