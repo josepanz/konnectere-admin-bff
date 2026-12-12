@@ -20,7 +20,7 @@ spec:
         app.kubernetes.io/component: migrate
     spec:
       restartPolicy: Never
-      serviceAccountName: app
+      serviceAccountName: konnectere-admin-bff
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
