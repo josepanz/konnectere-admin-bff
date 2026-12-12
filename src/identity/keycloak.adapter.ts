@@ -1,14 +1,22 @@
-import { NotImplementedException, UnprocessableEntityException } from '@nestjs/common';
+import { UnprocessableEntityException } from '@nestjs/common';
 import { isPermission } from '@konnectere/contracts';
 import type { Page } from '../common/pagination.js';
-import { HttpJson, type FetchLike } from './http-json.js';
+import { HttpJson } from './http-json.js';
+import {
+  type KcEvent,
+  type KcRole,
+  type KcUser,
+  type KeycloakAdapterOptions,
+  identitiesOf,
+  notSupported,
+  summaryOf,
+} from './keycloak.model.js';
 import {
   type Capabilities,
   type CreateUserInput,
   IdentityAdminPort,
   type Permission,
   type Role,
-  type RoleRef,
   type UpdateUserInput,
   type UserCreated,
   type UserDetail,
@@ -17,56 +25,6 @@ import {
   type UserSummary,
   capabilitiesOf,
 } from './identity.port.js';
-
-export interface KeycloakAdapterOptions {
-  baseUrl: string;
-  realm: string;
-  clientId: string;
-  clientSecret: string;
-  /** Clientes cuyos client roles son los permisos `modulo:recurso.accion`. */
-  permissionClients: string[];
-  timeoutMs: number;
-  retries: number;
-  fetch: FetchLike;
-  now?: () => number;
-}
-
-interface KcUser {
-  id: string;
-  username?: string;
-  email?: string;
-  firstName?: string;
-  lastName?: string;
-  enabled?: boolean;
-  createdTimestamp?: number;
-}
-
-interface KcRole {
-  id: string;
-  name: string;
-  description?: string;
-  composite?: boolean;
-  clientRole?: boolean;
-  containerId?: string;
-}
-
-interface KcEvent {
-  time: number;
-  type: string;
-  clientId?: string;
-  ipAddress?: string;
-}
-
-const iso = (ms: number | undefined): string | null =>
-  ms === undefined ? null : new Date(ms).toISOString();
-
-const displayName = (u: KcUser): string | null => {
-  const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
-  return name || null;
-};
-
-const notSupported = (what: string, why: string): NotImplementedException =>
-  new NotImplementedException(`${what} no está soportado por el adaptador keycloak: ${why}`);
 
 /**
  * Adaptador contra Keycloak Admin REST (client_credentials). Mapeo:
@@ -139,20 +97,6 @@ export class KeycloakAdapter extends IdentityAdminPort {
 
   // ------------------------------------------------------------------ usuarios
 
-  private summary(u: KcUser, roles: RoleRef[] = []): UserSummary {
-    return {
-      id: u.id,
-      email: u.email ?? null,
-      username: u.username ?? null,
-      displayName: displayName(u),
-      status: u.enabled === false ? 'DISABLED' : 'ACTIVE',
-      lockedUntil: null,
-      createdAt: iso(u.createdTimestamp),
-      providers: ['keycloak'],
-      roles,
-    };
-  }
-
   async listUsers(query: UserListQuery): Promise<Page<UserSummary>> {
     const offset = query.cursor ? Number.parseInt(query.cursor, 10) : 0;
     if (!Number.isInteger(offset) || offset < 0) {
@@ -167,7 +111,7 @@ export class KeycloakAdapter extends IdentityAdminPort {
         briefRepresentation: true,
       },
     });
-    const items = rows.slice(0, query.limit).map((u) => this.summary(u));
+    const items = rows.slice(0, query.limit).map((u) => summaryOf(u));
     return {
       items,
       nextCursor: rows.length > query.limit ? String(offset + query.limit) : null,
@@ -195,29 +139,14 @@ export class KeycloakAdapter extends IdentityAdminPort {
       }
     }
     return {
-      ...this.summary(
+      ...summaryOf(
         user,
         roles.map((r) => ({ id: r.id, name: r.name })),
       ),
       avatarUrl: null,
       failedAttempts: null,
       hasPassword: credentials.length > 0,
-      identities: [
-        {
-          id: 'keycloak',
-          provider: 'keycloak',
-          subject: user.id,
-          email: user.email ?? null,
-          createdAt: iso(user.createdTimestamp),
-        },
-        ...federated.map((f) => ({
-          id: f.identityProvider,
-          provider: f.identityProvider,
-          subject: f.userId,
-          email: null,
-          createdAt: null,
-        })),
-      ],
+      identities: identitiesOf(user, federated),
       permissions: [...permissions].sort(),
     };
   }

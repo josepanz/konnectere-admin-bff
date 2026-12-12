@@ -325,29 +325,43 @@ describe('admin-bff e2e', () => {
     beforeEach(async () => {
       const mk = (
         n: number,
-        module: string,
-        action: string,
-        outcome: string,
-        actor: string,
-        at: string,
+        e: { module: string; action: string; outcome: string; actor: string; at: string },
       ) =>
         request(h.app.getHttpServer())
           .post(`${B}/internal/audit-events`)
           .set('X-Api-Key', SERVICE_KEY)
           .set('Idempotency-Key', `seed-key-${n}`)
           .send({
-            actor: { userId: actor, provider: 'local' },
-            action,
+            actor: { userId: e.actor, provider: 'local' },
+            action: e.action,
             resource: { type: 't', id: `r${n}` },
-            module,
-            outcome,
-            occurredAt: at,
+            module: e.module,
+            outcome: e.outcome,
+            occurredAt: e.at,
             metadata: { note: n === 3 ? '=cmd("x")' : 'ok, "con comas"' },
           })
           .expect(201);
-      await mk(1, 'crm', 'contacts.create', 'success', 'a', '2026-12-01T00:00:00Z');
-      await mk(2, 'crm', 'contacts.delete', 'failure', 'b', '2026-12-05T00:00:00Z');
-      await mk(3, 'auth', 'sessions.revoke', 'success', 'a', '2026-12-10T00:00:00Z');
+      await mk(1, {
+        module: 'crm',
+        action: 'contacts.create',
+        outcome: 'success',
+        actor: 'a',
+        at: '2026-12-01T00:00:00Z',
+      });
+      await mk(2, {
+        module: 'crm',
+        action: 'contacts.delete',
+        outcome: 'failure',
+        actor: 'b',
+        at: '2026-12-05T00:00:00Z',
+      });
+      await mk(3, {
+        module: 'auth',
+        action: 'sessions.revoke',
+        outcome: 'success',
+        actor: 'a',
+        at: '2026-12-10T00:00:00Z',
+      });
     });
 
     it('filtra, ordena y pagina por cursor', async () => {
