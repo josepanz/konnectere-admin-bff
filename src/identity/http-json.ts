@@ -114,10 +114,14 @@ export class HttpJson {
       case 422:
         throw new UnprocessableEntityException(detail);
       case 401:
-      case 403:
         // Credenciales de servicio rechazadas: es un problema de configuración, no del usuario final.
         throw new BadGatewayException(
-          `${this.options.service} rechazó las credenciales de servicio (${response.status})`,
+          `${this.options.service} rechazó las credenciales de servicio (401)`,
+        );
+      case 403:
+        // Credenciales válidas pero sin permiso para la operación (p. ej. falta un rol de realm-management).
+        throw new BadGatewayException(
+          `${this.options.service} rechazó la operación (403): la cuenta de servicio no tiene los permisos necesarios`,
         );
       case 504:
         throw new GatewayTimeoutException(detail);
