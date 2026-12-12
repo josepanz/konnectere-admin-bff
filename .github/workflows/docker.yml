@@ -1,4 +1,3 @@
-# konnectere:keep (tags beta/next/latest por rama; attest con continue-on-error)
 # Plantilla Konnectere: build y push de imagen a ghcr.io/josepanz/<repo> (invocada desde release.yml).
 name: Docker
 
@@ -24,6 +23,11 @@ on:
         description: Versión semver (sin v)
         type: string
         required: true
+
+# Una imagen por rama a la vez; no se cancela una publicación en curso.
+concurrency:
+  group: docker-${{ inputs.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -53,9 +57,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.version }}
-            type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
-            type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
             type=raw,value=latest,enable=${{ inputs.ref == 'master' }}
+            type=raw,value=next,enable=${{ inputs.ref == 'qa' }}
+            type=raw,value=beta,enable=${{ inputs.ref == 'develop' }}
             type=sha,format=short
       - id: build
         uses: docker/build-push-action@v6
