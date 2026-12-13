@@ -1,5 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { CANON_VERSION, GENESIS_HASH, eventHash, type ChainRow } from './audit-chain.js';
+import { deriveCode } from './audit-codes.js';
+import type { AuditResult } from './audit.model.js';
 import {
   AuditRepository,
   type AuditEventInput,
@@ -22,8 +25,20 @@ function toRecord(row: Row): AuditEventRecord {
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
     requestId: row.requestId,
     source: row.source,
+    eventId: row.eventId,
+    code: row.code,
+    result: (row.result as AuditResult | null) ?? null,
+    traceId: row.traceId,
+    ip: row.ip,
+    userAgent: row.userAgent,
+    detail: (row.detail as Record<string, unknown> | null) ?? null,
+    seq: row.seq === null ? null : Number(row.seq),
+    hash: row.hash,
+    canonVersion: row.canonVersion,
   };
 }
+
+const CHAIN_LOCK = 'knx.audit_event_chain';
 
 @Injectable()
 export class PrismaAuditRepository extends AuditRepository {
@@ -35,67 +50,200 @@ export class PrismaAuditRepository extends AuditRepository {
     await this.prisma.$queryRaw`SELECT 1`;
   }
 
-  async insert(input: AuditEventInput): Promise<{ record: AuditEventRecord; created: boolean }> {
-    try {
-      const row = await this.prisma.auditEvent.create({
-        data: {
-          occurredAt: input.occurredAt,
-          actorUserId: input.actor.userId,
-          actorProvider: input.actor.provider,
-          action: input.action,
-          resourceType: input.resource.type,
-          resourceId: input.resource.id ?? null,
-          module: input.module,
-          outcome: input.outcome,
-          ...(input.metadata ? { metadata: input.metadata as Prisma.InputJsonObject } : {}),
-          requestId: input.requestId ?? null,
-          source: input.source,
-          idempotencyKey: input.idempotencyKey ?? null,
-          bodyHash: input.bodyHash ?? null,
-        },
+  private async findExisting(input: AuditEventInput): Promise<Row | null> {
+    if (input.idempotencyKey) {
+      return this.prisma.auditEvent.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    }
+    if (input.eventId) {
+      return this.prisma.auditEvent.findUnique({
+        where: { source_eventId: { source: input.source, eventId: input.eventId } },
       });
+    }
+    return null;
+  }
+
+  private duplicate(existing: Row, input: AuditEventInput) {
+    if (input.idempotencyKey && existing.bodyHash !== (input.bodyHash ?? null)) {
+      throw new ConflictException('Idempotency-Key reutilizada con un cuerpo distinto');
+    }
+    return { record: toRecord(existing), created: false };
+  }
+
+  async insert(input: AuditEventInput): Promise<{ record: AuditEventRecord; created: boolean }> {
+    const existing = await this.findExisting(input);
+    if (existing) return this.duplicate(existing, input);
+    try {
+      const row = await this.prisma.$transaction((tx) => this.appendChained(tx, input));
       return { record: toRecord(row), created: true };
     } catch (error) {
-      if (
-        input.idempotencyKey &&
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const existing = await this.prisma.auditEvent.findUnique({
-          where: { idempotencyKey: input.idempotencyKey },
-        });
-        if (existing) {
-          if (existing.bodyHash !== (input.bodyHash ?? null)) {
-            throw new ConflictException('Idempotency-Key reutilizada con un cuerpo distinto');
-          }
-          return { record: toRecord(existing), created: false };
-        }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const raced = await this.findExisting(input);
+        if (raced) return this.duplicate(raced, input);
       }
       throw error;
     }
   }
 
+  /**
+   * Agrega el evento a la cadena hash. El lock transaccional serializa las altas (el `seq` es correlativo y cada
+   * hash compromete al anterior); el costo es una escritura de auditoría a la vez, aceptable para este volumen.
+   */
+  private async appendChained(tx: Prisma.TransactionClient, input: AuditEventInput): Promise<Row> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CHAIN_LOCK}))`;
+    const last = await tx.auditEvent.findFirst({
+      where: { seq: { not: null } },
+      orderBy: { seq: 'desc' },
+      select: { seq: true, hash: true },
+    });
+    const seq = Number(last?.seq ?? 0) + 1;
+    const prevHash = last?.hash ?? GENESIS_HASH;
+    const code = input.code ?? deriveCode(input.action);
+    const result = input.result ?? input.outcome;
+    const detail = input.detail ?? input.metadata ?? null;
+    const traceId = input.traceId ?? input.requestId ?? null;
+    const resourceId = input.resource.id ?? null;
+    const hash = eventHash(prevHash, {
+      seq,
+      source: input.source,
+      eventId: input.eventId ?? null,
+      code,
+      result,
+      actorUserId: input.actor.userId,
+      actorProvider: input.actor.provider,
+      resourceType: input.resource.type,
+      resourceId,
+      module: input.module,
+      traceId,
+      ip: input.ip ?? null,
+      userAgent: input.userAgent ?? null,
+      occurredAt: input.occurredAt,
+      detail,
+    });
+    return tx.auditEvent.create({
+      data: {
+        occurredAt: input.occurredAt,
+        actorUserId: input.actor.userId,
+        actorProvider: input.actor.provider,
+        action: input.action,
+        resourceType: input.resource.type,
+        resourceId,
+        module: input.module,
+        outcome: input.outcome,
+        // `metadata` sigue escribiéndose para que la versión anterior lea estos eventos.
+        ...(input.metadata ? { metadata: input.metadata as Prisma.InputJsonObject } : {}),
+        requestId: input.requestId ?? null,
+        source: input.source,
+        idempotencyKey: input.idempotencyKey ?? null,
+        bodyHash: input.bodyHash ?? null,
+        eventId: input.eventId ?? null,
+        code,
+        result,
+        traceId,
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+        ...(detail ? { detail: detail as Prisma.InputJsonObject } : {}),
+        seq,
+        prevHash,
+        hash,
+        canonVersion: CANON_VERSION,
+      },
+    });
+  }
+
+  private where(filter: Omit<AuditFilter, 'limit'>): Prisma.AuditEventWhereInput {
+    const and: Prisma.AuditEventWhereInput[] = [];
+    if (filter.outcome === 'denied') and.push({ result: 'denied' });
+    else if (filter.outcome) {
+      and.push({
+        OR: [{ result: filter.outcome }, { result: null, outcome: filter.outcome }],
+      });
+    }
+    if (filter.traceId)
+      and.push({ OR: [{ traceId: filter.traceId }, { requestId: filter.traceId }] });
+    if (filter.q) {
+      const contains = { contains: filter.q, mode: 'insensitive' as const };
+      and.push({
+        OR: [
+          { code: contains },
+          { action: contains },
+          { resourceType: contains },
+          { resourceId: contains },
+          { actorUserId: contains },
+        ],
+      });
+    }
+    return {
+      ...(filter.actor ? { actorUserId: filter.actor } : {}),
+      ...(filter.module ? { module: filter.module } : {}),
+      ...(filter.source ? { source: filter.source } : {}),
+      ...(filter.code ? { code: filter.code } : {}),
+      ...(filter.resourceType ? { resourceType: filter.resourceType } : {}),
+      ...(filter.resourceId ? { resourceId: filter.resourceId } : {}),
+      ...(filter.action ? { action: { contains: filter.action, mode: 'insensitive' } } : {}),
+      ...(filter.from || filter.to
+        ? {
+            occurredAt: {
+              ...(filter.from ? { gte: filter.from } : {}),
+              ...(filter.to ? { lte: filter.to } : {}),
+            },
+          }
+        : {}),
+      ...(filter.cursor ? { id: { lt: filter.cursor } } : {}),
+      ...(and.length > 0 ? { AND: and } : {}),
+    };
+  }
+
   async list(filter: AuditFilter): Promise<AuditEventRecord[]> {
     const rows = await this.prisma.auditEvent.findMany({
-      where: {
-        ...(filter.actor ? { actorUserId: filter.actor } : {}),
-        ...(filter.module ? { module: filter.module } : {}),
-        ...(filter.action ? { action: { contains: filter.action, mode: 'insensitive' } } : {}),
-        ...(filter.outcome ? { outcome: filter.outcome } : {}),
-        ...(filter.from || filter.to
-          ? {
-              occurredAt: {
-                ...(filter.from ? { gte: filter.from } : {}),
-                ...(filter.to ? { lte: filter.to } : {}),
-              },
-            }
-          : {}),
-        ...(filter.cursor ? { id: { lt: filter.cursor } } : {}),
-      },
+      where: this.where(filter),
       orderBy: { id: 'desc' },
       take: filter.limit,
     });
     return rows.map(toRecord);
+  }
+
+  async findById(id: string): Promise<AuditEventRecord | null> {
+    const row = await this.prisma.auditEvent.findUnique({ where: { id } });
+    return row ? toRecord(row) : null;
+  }
+
+  async sources(): Promise<{ source: string; lastReceivedAt: Date }[]> {
+    const groups = await this.prisma.auditEvent.groupBy({
+      by: ['source'],
+      _max: { receivedAt: true },
+    });
+    return groups.map((g) => ({
+      source: g.source,
+      lastReceivedAt: g._max.receivedAt ?? new Date(0),
+    }));
+  }
+
+  async chainBatch(afterSeq: number, limit: number): Promise<ChainRow[]> {
+    const rows = await this.prisma.auditEvent.findMany({
+      where: { seq: { gt: afterSeq } },
+      orderBy: { seq: 'asc' },
+      take: limit,
+    });
+    return rows.map((r) => ({
+      seq: Number(r.seq),
+      source: r.source,
+      eventId: r.eventId,
+      code: r.code ?? '',
+      result: r.result ?? r.outcome,
+      actorUserId: r.actorUserId,
+      actorProvider: r.actorProvider,
+      resourceType: r.resourceType,
+      resourceId: r.resourceId,
+      module: r.module,
+      traceId: r.traceId,
+      ip: r.ip,
+      userAgent: r.userAgent,
+      occurredAt: r.occurredAt,
+      detail: r.detail ?? null,
+      prevHash: r.prevHash ?? '',
+      hash: r.hash ?? '',
+      canonVersion: r.canonVersion ?? CANON_VERSION,
+    }));
   }
 
   /**

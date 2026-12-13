@@ -20,7 +20,18 @@ import {
   sessionModuleOptions,
   throttlerOptions,
 } from './app.module-options.js';
-import { AuditController, InternalAuditController } from './audit/audit.controller.js';
+import { AuditCenterController } from './audit/audit-center.controller.js';
+import { AuditCenterService } from './audit/audit-center.service.js';
+import { AuditIngestService } from './audit/audit-ingest.service.js';
+import {
+  AuditController,
+  InternalAuditController,
+  InternalDataChangesController,
+} from './audit/audit.controller.js';
+import { DataChangeRepository } from './audit/data-change.repository.js';
+import { PrismaDataChangeRepository } from './audit/prisma-data-change.repository.js';
+import { AuditSourceRegistry } from './audit/sources/audit-source.registry.js';
+import { AUDIT_FETCH } from './audit/sources/http.js';
 import { AuditRetentionService } from './audit/audit-retention.service.js';
 import { AuditInterceptor } from './audit/audit.interceptor.js';
 import { AuditRepository } from './audit/audit.repository.js';
@@ -71,7 +82,9 @@ export class AppModule implements NestModule {
         RolesController,
         PermissionsController,
         AuditController,
+        AuditCenterController,
         InternalAuditController,
+        InternalDataChangesController,
         SettingsController,
         InternalSettingsController,
         SystemController,
@@ -84,6 +97,7 @@ export class AppModule implements NestModule {
         { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
         { provide: IDENTITY_FETCH, useValue: globalThis.fetch.bind(globalThis) },
         { provide: SYSTEM_FETCH, useValue: globalThis.fetch.bind(globalThis) },
+        { provide: AUDIT_FETCH, useValue: globalThis.fetch.bind(globalThis) },
         {
           provide: PRISMA_CLIENT,
           useFactory: () => new PrismaService(config.databaseUrl),
@@ -92,6 +106,11 @@ export class AppModule implements NestModule {
           provide: AuditRepository,
           inject: [PRISMA_CLIENT],
           useFactory: (client: PrismaClient) => new PrismaAuditRepository(client),
+        },
+        {
+          provide: DataChangeRepository,
+          inject: [PRISMA_CLIENT],
+          useFactory: (client: PrismaClient) => new PrismaDataChangeRepository(client),
         },
         {
           provide: SettingsRepository,
@@ -104,6 +123,9 @@ export class AppModule implements NestModule {
           useFactory: identityAdapterFactory(config),
         },
         AuditService,
+        AuditSourceRegistry,
+        AuditCenterService,
+        AuditIngestService,
         AuditRetentionService,
         SettingsService,
         SystemService,
