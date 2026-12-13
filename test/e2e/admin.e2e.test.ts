@@ -412,6 +412,44 @@ describe('admin-bff e2e', () => {
       await http.get(`${B}/audit-events/export.csv`).expect(401);
     });
 
+    it('si el stream falla, audit.export queda con outcome failure y el error', async () => {
+      const s = loginAs(h.redis, ['admin:audit.read']);
+      const before = h.audit.events.length;
+      h.audit.failListFrom = 2;
+      // pageSize interno 500: forzamos varias páginas con filas suficientes
+      for (let i = 0; i < 600; i += 1) {
+        await h.audit.insert({
+          actor: { userId: 'x', provider: 'p' },
+          action: 'bulk.item',
+          resource: { type: 'bulk' },
+          module: 'bulk',
+          outcome: 'success',
+          occurredAt: new Date(),
+          source: 't',
+        });
+      }
+      await request(h.app.getHttpServer())
+        .get(`${B}/audit-events/export.csv?module=bulk`)
+        .set('Cookie', s.cookie)
+        .buffer(true)
+        .parse((r, cb) => {
+          r.on('data', () => undefined);
+          r.on('end', () => cb(null, ''));
+          r.on('error', () => cb(null, ''));
+          r.on('close', () => cb(null, ''));
+        })
+        .catch(() => undefined);
+      h.audit.failListFrom = undefined;
+      await vi.waitFor(() =>
+        expect(h.audit.events.at(-1)).toMatchObject({
+          action: 'audit.export',
+          outcome: 'failure',
+          metadata: { error: 'db caída al listar' },
+        }),
+      );
+      expect(h.audit.events.length).toBe(before + 601);
+    });
+
     it('respeta el tope AUDIT_EXPORT_MAX_ROWS', async () => {
       const small = await boot({ AUDIT_EXPORT_MAX_ROWS: '2' });
       for (const e of h.audit.events) small.audit.events.push(e);

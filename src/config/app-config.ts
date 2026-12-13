@@ -48,7 +48,12 @@ const envSchema = z.object({
   SYSTEM_HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
 
   AUDIT_EXPORT_MAX_ROWS: z.coerce.number().int().positive().default(100_000),
+  /** Cada cuántos minutos se purga la auditoría vencida según `audit.retentionDays` (0 = desactivada). */
+  AUDIT_PURGE_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(10_080).default(360),
 });
+
+/** Ruta obligatoria de la API interna de auth-bff (prefijo global + `/internal`). */
+export const AUTH_INTERNAL_PATH = '/api/auth/v1/internal';
 
 export type IdentityAdapterName = 'konnectere-auth' | 'keycloak';
 
@@ -90,6 +95,7 @@ export interface AppConfig {
   systemModules: SystemModuleConfig[];
   systemHealthTimeoutMs: number;
   auditExportMaxRows: number;
+  auditPurgeIntervalMinutes: number;
 }
 
 export class ConfigError extends Error {
@@ -171,7 +177,13 @@ function authIdentity(e: Env): NonNullable<AppConfig['identity']['auth']> {
       'IDENTITY_ADMIN_ADAPTER=konnectere-auth requiere AUTH_INTERNAL_URL y AUTH_SERVICE_API_KEY',
     );
   }
-  return { baseUrl: stripTrailingSlashes(e.AUTH_INTERNAL_URL), apiKey: e.AUTH_SERVICE_API_KEY };
+  const baseUrl = stripTrailingSlashes(e.AUTH_INTERNAL_URL);
+  if (!new URL(baseUrl).pathname.endsWith(AUTH_INTERNAL_PATH)) {
+    throw new ConfigError(
+      `AUTH_INTERNAL_URL debe terminar en ${AUTH_INTERNAL_PATH} (p. ej. http://auth-bff:3001${AUTH_INTERNAL_PATH}); sin ese prefijo todas las llamadas darían 404`,
+    );
+  }
+  return { baseUrl, apiKey: e.AUTH_SERVICE_API_KEY };
 }
 
 function keycloakIdentity(e: Env): NonNullable<AppConfig['identity']['keycloak']> {
@@ -228,5 +240,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     systemModules: parseModules(e.SYSTEM_MODULES),
     systemHealthTimeoutMs: e.SYSTEM_HEALTH_TIMEOUT_MS,
     auditExportMaxRows: e.AUDIT_EXPORT_MAX_ROWS,
+    auditPurgeIntervalMinutes: e.AUDIT_PURGE_INTERVAL_MINUTES,
   };
 }

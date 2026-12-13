@@ -266,8 +266,13 @@ describe('KeycloakAdapter', () => {
     });
   });
 
-  it('capabilities declara todas las operaciones', () => {
-    expect(setup(() => undefined).adapter.capabilities().adapter).toBe('keycloak');
+  it('capabilities es veraz: desvincular la identidad nativa no está soportado (501)', async () => {
+    const { adapter } = setup(() => undefined);
+    const caps = adapter.capabilities();
+    expect(caps.adapter).toBe('keycloak');
+    expect(caps.operations['users.identities.unlink-native']).toBe(false);
+    expect(caps.operations['users.identities']).toBe(true);
+    await expect(adapter.deleteIdentity('u1', 'keycloak')).rejects.toMatchObject({ status: 501 });
   });
 });
 
