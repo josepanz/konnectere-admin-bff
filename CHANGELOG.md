@@ -1,3 +1,15 @@
+## [1.2.3-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.2...v1.2.3-next.1) (2026-12-13)
+
+### Bug Fixes
+
+* **k8s:** la NetworkPolicy permite el trafico entre servicios del ecosistema ([dca4a51](https://github.com/josepanz/konnectere-admin-bff/commit/dca4a51bd863d1db7323821da5ced0a6b371c270))
+
+## [1.2.3-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.2...v1.2.3-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **k8s:** la NetworkPolicy permite el trafico entre servicios del ecosistema ([dca4a51](https://github.com/josepanz/konnectere-admin-bff/commit/dca4a51bd863d1db7323821da5ced0a6b371c270))
+
 ## [1.2.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.1...v1.2.2) (2026-12-12)
 
 ### Bug Fixes
