@@ -35,9 +35,34 @@ model AuditEvent {
   /// SHA-256 del cuerpo recibido: detecta reutilización de la clave con otro contenido.
   bodyHash       String?      @map("body_hash")
 
+  // Ecosistema de auditoría (migración aditiva: todo nullable; las filas anteriores quedan sin cadena).
+  /// Id del evento en su origen (UUID). `source + eventId` es la clave de idempotencia del ingest nuevo.
+  eventId        String?      @map("event_id")
+  /// Código estable del catálogo (`LOGIN_FAILED`); nombre y descripción se resuelven al leer, por idioma.
+  code           String?
+  /// `success | failure | denied`. `outcome` conserva el enum anterior (denied se guarda como failure).
+  result         String?
+  traceId        String?      @map("trace_id")
+  /// IP ya enmascarada por el origen.
+  ip             String?
+  userAgent      String?      @map("user_agent")
+  /// Detalle redactado (sin secretos).
+  detail         Json?
+  /// Cadena hash append-only: `seq` correlativo, `prevHash` = `hash` del anterior, `canonVersion` del formato canónico.
+  seq            BigInt?      @unique
+  prevHash       String?      @map("prev_hash")
+  hash           String?
+  canonVersion   Int?         @map("canon_version")
+
+  @@unique([source, eventId])
   @@index([occurredAt])
   @@index([actorUserId, id])
   @@index([module, action, id])
+  @@index([source, id])
+  @@index([code, id])
+  @@index([traceId])
+  @@index([requestId])
+  @@index([resourceType, resourceId])
   @@map("audit_event")
 }
 
@@ -63,4 +88,48 @@ model SettingHistory {
 
   @@index([key, id])
   @@map("setting_history")
+}
+
+/// Copia central de los cambios de datos (antes/después) de cada BFF (relay) y de las tablas propias.
+/// Append-only (mismo guard que `audit_event`). `(source, seq)` es la clave de idempotencia del relay.
+model DataChange {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// `konnectere` o el id del BFF que relaya (`crm-bff`).
+  source          String
+  /// `seq` del `data_audit_log` del origen.
+  seq             BigInt
+  module          String
+  tableName       String   @map("table_name")
+  recordId        String   @map("record_id")
+  /// `I` | `U` | `D`.
+  operation       String   @db.Char(1)
+  /// Versión resultante del registro (insert = 1).
+  version         Int
+  changedColumns  String[] @map("changed_columns")
+  /// `FieldDiff[]` precalculado al ingerir (los redactados no llevan valores).
+  fields          Json
+  oldData         Json?    @map("old_data")
+  newData         Json?    @map("new_data")
+  checksum        String?
+  prevSignature   String?  @map("prev_signature")
+  changeSignature String?  @map("change_signature")
+  prevRowHash     String?  @map("prev_row_hash")
+  rowHash         String?  @map("row_hash")
+  actor           String
+  reason          String?
+  traceId         String?  @map("trace_id")
+  ip              String?
+  userAgent       String?  @map("user_agent")
+  origin          String?
+  at              DateTime @db.Timestamptz(3)
+  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@unique([source, seq])
+  @@index([source, tableName, recordId, seq])
+  @@index([traceId])
+  @@index([module, tableName, id])
+  @@index([actor, id])
+  @@index([at])
+  @@index([source, id])
+  @@map("data_change")
 }
