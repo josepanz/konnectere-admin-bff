@@ -1,3 +1,16 @@
+## [1.4.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0...v1.4.0-next.1) (2026-12-13)
+
+### Features
+
+* **audit:** DataAuditModule en tablas propias, relay interno, ancla periódica y contratos 1.11 ([3d3d806](https://github.com/josepanz/konnectere-admin-bff/commit/3d3d8063c4f55992137baba62081c3e42c2449fb))
+* **audit:** ingest M2M, API pública de auditoría, registro de fuentes y adaptador guardian ([a3cb394](https://github.com/josepanz/konnectere-admin-bff/commit/a3cb394ec8d4b5ea17e15a6ead3cdf86669e111e))
+* **audit:** migración aditiva de audit_event (cadena hash, código, traza) y tabla data_change ([71b42e9](https://github.com/josepanz/konnectere-admin-bff/commit/71b42e9fbc5783ad178e7a35a3196240ec3ae053))
+
+### Bug Fixes
+
+* **audit:** tests de concurrencia deterministas y archivos de integracion en serie ([06f60ad](https://github.com/josepanz/konnectere-admin-bff/commit/06f60ada66ead83275ee16c71db8640ec3290ef8))
+* **audit:** version calculada de data_change y contexto en el test del relay ([e5f71e3](https://github.com/josepanz/konnectere-admin-bff/commit/e5f71e306b438e1d13eda9e17bbf8c96f9a531c4))
+
 ## [1.4.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0-beta.1...v1.4.0-beta.2) (2026-12-13)
 
 ### Bug Fixes
