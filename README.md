@@ -21,6 +21,8 @@ flowchart LR
   Other[otros BFFs] -->|POST /internal/audit-events| BFF
 ```
 
+> **Guía técnica completa** (endpoints, configuración, implementación, diagramas y troubleshooting): [`docs/guide/README.md`](./docs/guide/README.md).
+
 ## Endpoints
 
 Todos bajo `/api/admin/v1`. Sesión por cookie `knx_sid`; los métodos que cambian estado exigen `X-CSRF-Token` igual a
