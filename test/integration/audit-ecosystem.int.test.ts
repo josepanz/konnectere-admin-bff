@@ -132,9 +132,10 @@ describe.skipIf(!url)('ecosistema de auditoría (Postgres real, Prisma 7)', () =
   it('relay propio: copia el log a data_change (source + seq idempotente) con el contexto', async () => {
     const key = `it.${tag}.relay`;
     const c = ctx('relay');
-    await runWithAuditContext(c, () =>
-      audited.setting.create({ data: { key, value: 5, updatedBy: 'u' } }),
-    );
+    // `async` + `await`: una PrismaPromise es perezosa y, devuelta sin esperar, se ejecutaría fuera del contexto.
+    await runWithAuditContext(c, async () => {
+      await audited.setting.create({ data: { key, value: 5, updatedBy: 'u' } });
+    });
     const ingest = new AuditIngestService(events, data, { invalidate() {} } as AuditSourceRegistry);
     const relay = new SelfDataRelay(
       prisma as unknown as TransactionalClient,

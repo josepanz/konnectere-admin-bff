@@ -76,31 +76,34 @@ export class PrismaDataChangeRepository extends DataChangeRepository {
     return { inserted: result.count, duplicates: inputs.length - result.count };
   }
 
-  /** Versión informada por el origen; si falta, la anterior del registro + 1 (dentro del lote también). */
+  /** Versión informada por el origen; si falta, la mayor conocida del registro + 1 (base, y lote incluido). */
   private async resolveVersions(inputs: DataChangeInput[]): Promise<number[]> {
-    const memo = new Map<string, number>();
+    const known = new Map<string, number>();
+    const stored = new Map<string, number>();
     const out: number[] = [];
     for (const c of inputs) {
       const key = `${c.source}\u0000${c.table}\u0000${c.recordId}`;
       if (c.version !== null) {
-        memo.set(key, c.version);
+        known.set(key, Math.max(known.get(key) ?? 0, c.version));
         out.push(c.version);
         continue;
       }
-      let current = memo.get(key);
-      if (current === undefined) {
-        const last = await this.prisma.dataChange.findFirst({
-          where: { source: c.source, tableName: c.table, recordId: c.recordId },
-          orderBy: { seq: 'desc' },
-          select: { version: true },
-        });
-        current = last?.version ?? 0;
-      }
-      current = c.operation === 'I' ? 1 : current + 1;
-      memo.set(key, current);
-      out.push(current);
+      if (!stored.has(key)) stored.set(key, await this.lastVersion(c));
+      const base = Math.max(known.get(key) ?? 0, stored.get(key) ?? 0);
+      const next = c.operation === 'I' ? 1 : base + 1;
+      known.set(key, next);
+      out.push(next);
     }
     return out;
+  }
+
+  private async lastVersion(c: DataChangeInput): Promise<number> {
+    const last = await this.prisma.dataChange.findFirst({
+      where: { source: c.source, tableName: c.table, recordId: c.recordId },
+      orderBy: { seq: 'desc' },
+      select: { version: true },
+    });
+    return last?.version ?? 0;
   }
 
   async list(filter: DataChangeFilter): Promise<DataChangeRecord[]> {
