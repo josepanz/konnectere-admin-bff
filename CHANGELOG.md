@@ -1,3 +1,9 @@
+## [1.3.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0-beta.1...v1.3.0-beta.2) (2026-12-13)
+
+### Bug Fixes
+
+* **k8s:** configuracion de produccion explicita (notifier, purgas y claves M2M) ([83a1164](https://github.com/josepanz/konnectere-admin-bff/commit/83a11641250b262cc68dfdcb668d340472f24f67))
+
 ## [1.3.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.3...v1.3.0-beta.1) (2026-12-13)
 
 ### Features
