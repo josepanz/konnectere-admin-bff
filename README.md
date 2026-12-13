@@ -98,7 +98,7 @@ Plantilla en [`.env.template`](./.env.template).
 | Adaptador auth     | `AUTH_INTERNAL_URL`, `AUTH_SERVICE_API_KEY` (clave en claro cuyo hash está en `SERVICE_API_KEYS` de auth-bff)                                |
 | Adaptador keycloak | `KEYCLOAK_BASE_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `KEYCLOAK_PERMISSION_CLIENTS`             |
 | Dashboard          | `SYSTEM_MODULES` (`id=url,..`), `SYSTEM_HEALTH_TIMEOUT_MS`                                                                                   |
-| Auditoría          | `AUDIT_EXPORT_MAX_ROWS`                                                                                                                      |
+| Auditoría          | `AUDIT_EXPORT_MAX_ROWS`, `AUDIT_PURGE_INTERVAL_MINUTES`                                                                                      |
 
 Adaptador `keycloak`: el cliente de servicio necesita los roles de `realm-management` `view-users`, `manage-users`,
 `query-users`, `view-realm`, `manage-realm`, `view-clients`, `manage-clients` y `view-events` (listar eventos).

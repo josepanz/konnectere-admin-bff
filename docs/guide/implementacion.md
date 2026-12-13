@@ -10,13 +10,13 @@ Referencias: [ADR 0013 (migraciones como Job e imagen mínima)](https://github.c
 
 ## 1. Requisitos
 
-| Herramienta | Versión | Para qué |
-|---|---|---|
-| Node.js | `>= 24` (`.nvmrc`) | Runtime. |
-| pnpm | `12.29.0` | **Único gestor de paquetes.** |
-| Docker Desktop | reciente | Stack local y build (opcional). |
-| GitHub CLI (`gh`) | autenticado | Token con `read:packages` para `@josepanz/*`. |
-| `konnectere-auth-bff` | corriendo | Emite las sesiones y responde la API interna de identidad (adaptador por defecto). |
+| Herramienta           | Versión            | Para qué                                                                           |
+| --------------------- | ------------------ | ---------------------------------------------------------------------------------- |
+| Node.js               | `>= 24` (`.nvmrc`) | Runtime.                                                                           |
+| pnpm                  | `12.29.0`          | **Único gestor de paquetes.**                                                      |
+| Docker Desktop        | reciente           | Stack local y build (opcional).                                                    |
+| GitHub CLI (`gh`)     | autenticado        | Token con `read:packages` para `@josepanz/*`.                                      |
+| `konnectere-auth-bff` | corriendo          | Emite las sesiones y responde la API interna de identidad (adaptador por defecto). |
 
 Este BFF **no emite sesiones**: para probar un flujo real hace falta iniciar sesión contra auth-bff en el mismo Redis (o con las mismas claves JWE).
 
@@ -165,10 +165,19 @@ Para que **otro BFF** (por ejemplo `konnectere-crm-bff`) registre auditoría en 
 Cliente de ejemplo (TypeScript, Node 24):
 
 ```ts
-export async function reportAudit(baseUrl: string, apiKey: string, eventKey: string, body: unknown): Promise<number> {
+export async function reportAudit(
+  baseUrl: string,
+  apiKey: string,
+  eventKey: string,
+  body: unknown,
+): Promise<number> {
   const response = await fetch(`${baseUrl}/internal/audit-events`, {
     method: 'POST',
-    headers: { 'X-Api-Key': apiKey, 'Idempotency-Key': eventKey, 'Content-Type': 'application/json' },
+    headers: {
+      'X-Api-Key': apiKey,
+      'Idempotency-Key': eventKey,
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(3000),
   });

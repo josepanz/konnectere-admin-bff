@@ -79,9 +79,13 @@ export class AuditController {
     res.setHeader('cache-control', 'no-store');
     res.write('﻿' + csvRow(CSV_HEADER));
     let rows = 0;
+    let failure: string | undefined;
     try {
       for await (const event of this.audit.stream(filter, this.config.auditExportMaxRows)) {
-        if (res.destroyed) return;
+        if (res.destroyed) {
+          failure = 'client-aborted';
+          return;
+        }
         rows += 1;
         const ok = res.write(
           csvRow([
@@ -101,16 +105,24 @@ export class AuditController {
         );
         if (!ok) await new Promise<void>((resolve) => res.once('drain', resolve));
       }
+    } catch (error) {
+      failure = error instanceof Error ? error.message.slice(0, 300) : 'stream-error';
+      // Las cabeceras ya salieron: cortar la conexión para que el cliente note que el CSV quedó truncado.
+      res.destroy();
     } finally {
-      res.end();
+      if (!res.destroyed) res.end();
       const session = req.session;
       if (session) {
         await this.audit.recordOwn({
           actor: { userId: session.userId, provider: session.provider },
           action: 'audit.export',
           resource: { type: 'audit-events' },
-          outcome: 'success',
-          metadata: { rows, filter: JSON.parse(JSON.stringify(filter)) as Record<string, unknown> },
+          outcome: failure === undefined ? 'success' : 'failure',
+          metadata: {
+            rows,
+            filter: JSON.parse(JSON.stringify(filter)) as Record<string, unknown>,
+            ...(failure === undefined ? {} : { error: failure }),
+          },
           occurredAt: new Date(),
         });
       }

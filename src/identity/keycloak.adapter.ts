@@ -30,7 +30,8 @@ import {
  * Adaptador contra Keycloak Admin REST (client_credentials). Mapeo:
  * - usuario = usuario del realm; rol = rol de realm; permiso = client role `modulo:recurso.accion` de los clientes
  *   configurados; rol -> permisos = roles compuestos; usuario -> roles = role mappings de realm.
- * - No soportado (501): bloqueo por intentos fuera de brute-force, revocar sesiones sin contar, métricas de usuarios por rol.
+ * - No soportado (501, declarado en `capabilities()`): desvincular la identidad nativa (`users.identities.unlink-native`).
+ * - Sin contadores: revocar/deshabilitar devuelve `null` en sesiones revocadas (Keycloak no informa cuántas).
  */
 export class KeycloakAdapter extends IdentityAdminPort {
   readonly name = 'keycloak';
@@ -51,7 +52,7 @@ export class KeycloakAdapter extends IdentityAdminPort {
   }
 
   capabilities(): Capabilities {
-    return capabilitiesOf(this.name);
+    return capabilitiesOf(this.name, ['users.identities.unlink-native']);
   }
 
   private now(): number {
