@@ -176,23 +176,43 @@ describe.skipIf(!url)('ecosistema de auditoría (Postgres real, Prisma 7)', () =
       source: `it-${tag}`,
     };
 
-    it('altas concurrentes: seq correlativos y cadena íntegra; idempotente por source + eventId', async () => {
-      const inserted = await Promise.all(
-        Array.from({ length: 6 }, (_, i) =>
-          events.insert({ ...base, eventId: `e-${tag}-${i}`, traceId: `t-${tag}`, detail: { i } }),
-        ),
-      );
-      const seqs = inserted.map((r) => r.record.seq as number).sort((a, b) => a - b);
-      expect(new Set(seqs).size).toBe(6);
-      expect(seqs.at(-1)! - seqs[0]!).toBe(5);
-      const again = await events.insert({ ...base, eventId: `e-${tag}-0` });
+    const chainOk = async () => verifyChain((after, limit) => events.chainBatch(after, limit));
+
+    it('altas concurrentes de eventIds distintos: seq únicos, crecientes sin choques y cadena íntegra', async () => {
+      // La cadena es global: otros tests/escritores pueden intercalar filas, así que no se exige que los seq
+      // sean contiguos entre sí, sino únicos, y que la cadena completa (seq correlativos + hashes) verifique.
+      for (let round = 0; round < 5; round += 1) {
+        const inserted = await Promise.all(
+          Array.from({ length: 8 }, (_, i) =>
+            events.insert({ ...base, eventId: `e-${tag}-${round}-${i}`, detail: { round, i } }),
+          ),
+        );
+        expect(inserted.every((r) => r.created)).toBe(true);
+        const seqs = inserted.map((r) => r.record.seq as number);
+        expect(new Set(seqs).size).toBe(8);
+        expect(await chainOk()).toMatchObject({ ok: true });
+      }
+    });
+
+    it('altas concurrentes del mismo eventId: una sola fila y el resto duplicados con el mismo id', async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const eventId = `same-${tag}-${round}`;
+        const results = await Promise.all(
+          Array.from({ length: 8 }, () => events.insert({ ...base, eventId })),
+        );
+        expect(results.filter((r) => r.created)).toHaveLength(1);
+        expect(new Set(results.map((r) => r.record.id)).size).toBe(1);
+        const rows = await events.list({ source: base.source, limit: 100 });
+        expect(rows.filter((r) => r.eventId === eventId)).toHaveLength(1);
+      }
+      expect(await chainOk()).toMatchObject({ ok: true });
+    });
+
+    it('idempotente por source + eventId tras la inserción', async () => {
+      const first = await events.insert({ ...base, eventId: `idem-${tag}` });
+      const again = await events.insert({ ...base, eventId: `idem-${tag}` });
       expect(again.created).toBe(false);
-      expect(again.record.id).toBe(
-        inserted.find((r) => r.record.eventId === `e-${tag}-0`)?.record.id,
-      );
-      expect(await verifyChain((after, limit) => events.chainBatch(after, limit))).toMatchObject({
-        ok: true,
-      });
+      expect(again.record.id).toBe(first.record.id);
     });
 
     it('filtros nuevos, resultado denied y descubrimiento de fuentes', async () => {
