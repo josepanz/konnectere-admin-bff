@@ -1,6 +1,6 @@
 # konnectere:keep
 # Variables NO sensibles. Los secretos (DATABASE_URL, REDIS_URL, SESSION_JWT_KEYS, SERVICE_API_KEYS,
-# AUTH_SERVICE_API_KEY, KEYCLOAK_ADMIN_CLIENT_SECRET) van en el Secret `konnectere-admin-bff-secrets` (ver secret.example.yaml).
+# AUTH_SERVICE_API_KEY, KEYCLOAK_ADMIN_CLIENT_SECRET, AUDIT_DATA_SOURCES_API_KEYS, GUARDIAN_CLIENT_SECRET) van en el Secret `konnectere-admin-bff-secrets` (ver secret.example.yaml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -17,3 +17,17 @@ data:
   AUDIT_PURGE_INTERVAL_MINUTES: '360'
   # id=url del BFF (base con /api/<id>/v1) separados por coma
   SYSTEM_MODULES: auth=http://konnectere-auth-bff/api/auth/v1
+  # Auditoría de las tablas propias (en producción hay que activarla explícitamente) y ancla periódica (ms; 0 = desactivada).
+  DATA_AUDIT_ENABLED: 'true'
+  DATA_AUDIT_ANCHOR_INTERVAL_MS: '3600000'
+  # Lotes del relay de cambios de datos de los otros BFF (KB).
+  INGEST_MAX_BODY_KB: '2048'
+  # Enlace a logs con {traceId} (vacío = sin enlace).
+  # LOGS_URL_TEMPLATE: https://logs.example.test/explore?q={traceId}
+  # BFF que relayan datos y se pueden verificar: id=url de su /internal/data-audit (las claves van en el Secret).
+  # AUDIT_DATA_SOURCES: crm-bff=http://konnectere-crm-bff/api/crm/v1/internal/data-audit
+  # guardian como fuente de auditoría (opcional; ver docs/guide/guardian.md y el egress en networkpolicy.yaml).
+  # AUDIT_EXTERNAL_SOURCES: guardian
+  # GUARDIAN_ISSUER: https://auth.example.test
+  # GUARDIAN_TENANT_ID: <tenant>
+  # GUARDIAN_CLIENT_ID: <client-id>

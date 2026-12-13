@@ -40,6 +40,8 @@ export default defineConfig({
           name: 'integration',
           include: ['test/integration/**/*.int.test.ts'],
           testTimeout: 20_000,
+          // Comparten una base y la cadena hash de audit_event es global: los archivos no deben intercalarse.
+          fileParallelism: false,
         },
       },
       {
