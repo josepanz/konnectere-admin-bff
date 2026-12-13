@@ -1,3 +1,15 @@
+## [1.3.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.2.3...v1.3.0-next.1) (2026-12-13)
+
+### Features
+
+* **audit:** purga programada de auditoria segun audit.retentionDays ([1b75222](https://github.com/josepanz/konnectere-admin-bff/commit/1b752226faab3931e98847d63906c7d678e764eb))
+
+### Bug Fixes
+
+* **admin:** capabilities veraz, audit.export real, AUTH_INTERNAL_URL validada y settings ([7e34e5b](https://github.com/josepanz/konnectere-admin-bff/commit/7e34e5bfcbf2703fb58911d14b02bfd36634dc4b))
+* **deps:** toma bff-kit y contracts 1.8.0 de platform ([61156e8](https://github.com/josepanz/konnectere-admin-bff/commit/61156e8f5dc4350bc369e687feb15479add7aced))
+* **k8s:** configuracion de produccion explicita (notifier, purgas y claves M2M) ([83a1164](https://github.com/josepanz/konnectere-admin-bff/commit/83a11641250b262cc68dfdcb668d340472f24f67))
+
 ## [1.3.0-beta.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0-beta.2...v1.3.0-beta.3) (2026-12-13)
 
 ### Bug Fixes
