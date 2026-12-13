@@ -16,6 +16,29 @@ describe('loadConfig', () => {
     expect(c.swaggerEnabled).toBe(true);
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).swaggerEnabled).toBe(false);
   });
+  it('AUTH_INTERNAL_URL exige el prefijo /api/auth/v1/internal', () => {
+    for (const bad of ['http://auth', 'http://auth/api/auth/v1', 'http://auth/internal/']) {
+      expect(() => loadConfig({ ...base, AUTH_INTERNAL_URL: bad })).toThrow(
+        /\/api\/auth\/v1\/internal/,
+      );
+    }
+    expect(
+      loadConfig({ ...base, AUTH_INTERNAL_URL: 'http://gw/x/api/auth/v1/internal' }).identity.auth
+        ?.baseUrl,
+    ).toBe('http://gw/x/api/auth/v1/internal');
+    // con keycloak la variable no se usa y no se valida
+    expect(() =>
+      loadConfig({
+        ...base,
+        AUTH_INTERNAL_URL: 'http://auth',
+        IDENTITY_ADMIN_ADAPTER: 'keycloak',
+        KEYCLOAK_BASE_URL: 'http://kc',
+        KEYCLOAK_REALM: 'r',
+        KEYCLOAK_ADMIN_CLIENT_ID: 'c',
+        KEYCLOAK_ADMIN_CLIENT_SECRET: 's',
+      }),
+    ).not.toThrow();
+  });
   it('exige datos del adaptador elegido', () => {
     expect(() => loadConfig({ DATABASE_URL: 'x', REDIS_URL: 'r' })).toThrow(ConfigError);
     expect(() => loadConfig({ ...base, IDENTITY_ADMIN_ADAPTER: 'keycloak' })).toThrow(/KEYCLOAK/);

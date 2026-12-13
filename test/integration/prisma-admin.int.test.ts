@@ -53,6 +53,20 @@ describe.skipIf(!url)('repositorios Prisma (Postgres real)', () => {
     ).rejects.toThrow(/append-only/);
   });
 
+  it('purga de retención: borra lo vencido y solo por esa vía (DELETE directo sigue rechazado)', async () => {
+    const old = new Date(Date.now() - 1000 * 86_400_000);
+    const { record } = await audit.insert({ ...base, action: 'it.old', occurredAt: old });
+    const recent = await audit.insert({ ...base, action: 'it.recent' });
+    expect(
+      await audit.purgeOlderThan(new Date(Date.now() - 365 * 86_400_000), 1),
+    ).toBeGreaterThanOrEqual(1);
+    expect(await prisma.auditEvent.findUnique({ where: { id: record.id } })).toBeNull();
+    expect(await prisma.auditEvent.findUnique({ where: { id: recent.record.id } })).not.toBeNull();
+    await expect(
+      prisma.$executeRaw`DELETE FROM audit_event WHERE id = ${recent.record.id}::uuid`,
+    ).rejects.toThrow(/append-only/);
+  });
+
   it('settings: upsert con historial transaccional y reset', async () => {
     const key = `it.${tag}`;
     await settings.set(key, 1, 'u1', 'r1');

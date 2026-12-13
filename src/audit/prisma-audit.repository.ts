@@ -97,4 +97,20 @@ export class PrismaAuditRepository extends AuditRepository {
     });
     return rows.map(toRecord);
   }
+
+  /**
+   * La tabla es append-only por trigger; la purga lo declara con `set_config(..., true)` (local a la transacción),
+   * por lo que fuera de este método DELETE sigue rechazado.
+   */
+  async purgeOlderThan(cutoff: Date, batchSize = 5000): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const deleted = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('konnectere.audit_purge', 'on', true)`;
+        return tx.$executeRaw`DELETE FROM audit_event WHERE id IN (SELECT id FROM audit_event WHERE occurred_at < ${cutoff} LIMIT ${batchSize})`;
+      });
+      total += deleted;
+      if (deleted < batchSize) return total;
+    }
+  }
 }

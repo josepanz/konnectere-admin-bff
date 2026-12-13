@@ -99,6 +99,7 @@ export type Operation =
   | 'users.force-reset'
   | 'users.revoke-sessions'
   | 'users.identities'
+  | 'users.identities.unlink-native'
   | 'users.roles'
   | 'users.events'
   | 'roles.crud'
@@ -173,6 +174,7 @@ export const ALL_OPERATIONS: readonly Operation[] = [
   'users.force-reset',
   'users.revoke-sessions',
   'users.identities',
+  'users.identities.unlink-native',
   'users.roles',
   'users.events',
   'roles.crud',
