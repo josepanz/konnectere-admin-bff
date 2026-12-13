@@ -1,3 +1,9 @@
+## [1.4.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0-beta.1...v1.4.0-beta.2) (2026-12-13)
+
+### Bug Fixes
+
+* **audit:** tests de concurrencia deterministas y archivos de integracion en serie ([06f60ad](https://github.com/josepanz/konnectere-admin-bff/commit/06f60ada66ead83275ee16c71db8640ec3290ef8))
+
 ## [1.4.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0...v1.4.0-beta.1) (2026-12-13)
 
 ### Features
