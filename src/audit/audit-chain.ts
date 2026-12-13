@@ -40,7 +40,24 @@ export function eventHash(
   fields: ChainFields,
   canonVersion = CANON_VERSION,
 ): string {
-  const body = canonicalJson({ ...fields, occurredAt: fields.occurredAt.toISOString() });
+  // Sólo los campos canónicos: una fila con columnas extra (prevHash, hash...) debe dar el mismo hash.
+  const body = canonicalJson({
+    seq: fields.seq,
+    source: fields.source,
+    eventId: fields.eventId,
+    code: fields.code,
+    result: fields.result,
+    actorUserId: fields.actorUserId,
+    actorProvider: fields.actorProvider,
+    resourceType: fields.resourceType,
+    resourceId: fields.resourceId,
+    module: fields.module,
+    traceId: fields.traceId,
+    ip: fields.ip,
+    userAgent: fields.userAgent,
+    occurredAt: fields.occurredAt.toISOString(),
+    detail: fields.detail ?? null,
+  });
   return createHash('sha256').update(`${canonVersion}|${prevHash}|${body}`).digest('hex');
 }
 
