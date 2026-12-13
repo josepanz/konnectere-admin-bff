@@ -1,126 +1,28 @@
-// Catálogo de códigos de auditoría con textos es/en. Los textos los genera el servidor a partir del código y
-// del detalle (nunca texto libre). Un código desconocido (de otro servicio o más nuevo) no falla: devuelve el
-// propio código como nombre y descripción vacía.
+// Catálogo de códigos de auditoría con textos es/en. Parte del catálogo base de `@konnectere/contracts` y suma los
+// códigos propios de admin-bff. Los textos los genera el servidor desde el código y el detalle (nunca texto libre).
+import {
+  AUDIT_CODES as BASE_CODES,
+  AUDIT_CODE_PATTERN,
+  AUDIT_LOCALES,
+  DEFAULT_AUDIT_LOCALE,
+  defineAuditCodes,
+  resolveAuditCode,
+  type AuditLocale,
+} from '@konnectere/contracts';
 
-export const AUDIT_LOCALES = ['es', 'en'] as const;
-export type AuditLocale = (typeof AUDIT_LOCALES)[number];
-export const DEFAULT_AUDIT_LOCALE: AuditLocale = 'es';
-export const AUDIT_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+export { AUDIT_CODE_PATTERN, DEFAULT_AUDIT_LOCALE, type AuditLocale };
 
-interface CodeSpec {
-  name: Record<AuditLocale, string>;
-  /** Plantilla con `{{clave}}` del detalle; una clave ausente se rinde vacía. */
-  description: Record<AuditLocale, string>;
-}
-
-const T = (es: string, en: string, esDesc: string, enDesc: string): CodeSpec => ({
+const T = (es: string, en: string, esDesc: string, enDesc: string) => ({
   name: { es, en },
   description: { es: esDesc, en: enDesc },
 });
 
-export const AUDIT_CODES: Readonly<Record<string, CodeSpec>> = {
-  LOGIN_SUCCEEDED: T(
-    'Inicio de sesión',
-    'Sign-in',
-    'Inicio de sesión correcto.',
-    'Successful sign-in.',
-  ),
-  LOGIN_FAILED: T(
-    'Inicio de sesión fallido',
-    'Failed sign-in',
-    'Credenciales incorrectas o cuenta no disponible ({{reason}}).',
-    'Wrong credentials or unavailable account ({{reason}}).',
-  ),
-  LOGIN_LOCKED: T(
-    'Cuenta bloqueada',
-    'Account locked',
-    'La cuenta se bloqueó por demasiados intentos fallidos.',
-    'The account was locked after too many failed attempts.',
-  ),
-  LOGOUT: T('Cierre de sesión', 'Sign-out', 'La persona cerró su sesión.', 'The user signed out.'),
-  SESSION_EXPIRED: T(
-    'Sesión expirada',
-    'Session expired',
-    'La sesión expiró.',
-    'The session expired.',
-  ),
-  SESSION_REVOKED: T(
-    'Sesión revocada',
-    'Session revoked',
-    'La sesión fue revocada.',
-    'The session was revoked.',
-  ),
-  NEW_DEVICE: T(
-    'Nuevo dispositivo',
-    'New device',
-    'Inicio de sesión desde un dispositivo no visto antes.',
-    'Sign-in from a previously unseen device.',
-  ),
-  PASSWORD_RESET_REQUESTED: T(
-    'Restablecimiento solicitado',
-    'Password reset requested',
-    'Se solicitó restablecer la contraseña.',
-    'A password reset was requested.',
-  ),
-  PASSWORD_RESET_COMPLETED: T(
-    'Restablecimiento completado',
-    'Password reset completed',
-    'La contraseña se restableció.',
-    'The password was reset.',
-  ),
-  PASSWORD_CHANGED: T(
-    'Contraseña cambiada',
-    'Password changed',
-    'La persona cambió su contraseña.',
-    'The user changed their password.',
-  ),
-  IDENTITY_LINKED: T(
-    'Identidad vinculada',
-    'Identity linked',
-    'Se vinculó una identidad externa ({{provider}}).',
-    'An external identity was linked ({{provider}}).',
-  ),
-  IDENTITY_UNLINKED: T(
-    'Identidad desvinculada',
-    'Identity unlinked',
-    'Se desvinculó una identidad externa ({{provider}}).',
-    'An external identity was unlinked ({{provider}}).',
-  ),
-  PERMISSION_DENIED: T(
-    'Permiso denegado',
-    'Permission denied',
-    'Acceso denegado a {{resource}}: faltan permisos ({{required}}).',
-    'Access to {{resource}} was denied: missing permissions ({{required}}).',
-  ),
-  ROLE_ASSIGNED: T(
-    'Rol asignado',
-    'Role assigned',
-    'Se asignó el rol {{role}}.',
-    'Role {{role}} was assigned.',
-  ),
-  ROLE_REVOKED: T(
-    'Rol revocado',
-    'Role revoked',
-    'Se revocó el rol {{role}}.',
-    'Role {{role}} was revoked.',
-  ),
-  AUDIT_VERIFIED: T(
-    'Integridad verificada',
-    'Integrity verified',
-    'Se verificó la integridad de la auditoría.',
-    'Audit integrity was verified.',
-  ),
+const OWN_CODES = defineAuditCodes({
   AUDIT_EXPORTED: T(
     'Auditoría exportada',
     'Audit exported',
     'Se exportó la auditoría a CSV.',
     'The audit log was exported to CSV.',
-  ),
-  AUDIT_PURGED: T(
-    'Auditoría depurada',
-    'Audit purged',
-    'Se depuraron registros de auditoría por retención.',
-    'Audit records were purged by retention.',
   ),
   USERS_CREATE: T('Usuario creado', 'User created', 'Se creó un usuario.', 'A user was created.'),
   USERS_UPDATE: T(
@@ -216,7 +118,9 @@ export const AUDIT_CODES: Readonly<Record<string, CodeSpec>> = {
     'Se restableció un ajuste del sistema a su valor por defecto.',
     'A system setting was reset to its default.',
   ),
-};
+});
+
+export const AUDIT_CODES = { ...BASE_CODES, ...OWN_CODES };
 
 export function isAuditLocale(value: unknown): value is AuditLocale {
   return typeof value === 'string' && (AUDIT_LOCALES as readonly string[]).includes(value);
@@ -245,11 +149,13 @@ export function resolveCode(
   detail: Record<string, unknown> | null = null,
   fallbackName?: string,
 ): ResolvedCode {
-  const spec = Object.hasOwn(AUDIT_CODES, code) ? AUDIT_CODES[code] : undefined;
-  if (!spec) return { code, name: fallbackName ?? code, description: '' };
-  const description = spec.description[locale].replace(/\{\{(\w+)\}\}/g, (_m, key: string) => {
-    const value = detail?.[key];
-    return value === undefined || value === null ? '' : String(value as string | number | boolean);
-  });
-  return { code, name: spec.name[locale], description };
+  const safe = Object.fromEntries(
+    Object.entries(detail ?? {}).filter(
+      ([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v),
+    ),
+  ) as Record<string, string | number | boolean | null>;
+  const resolved = resolveAuditCode(code, locale, safe, AUDIT_CODES);
+  return fallbackName !== undefined && !Object.hasOwn(AUDIT_CODES, code)
+    ? { ...resolved, name: fallbackName }
+    : resolved;
 }

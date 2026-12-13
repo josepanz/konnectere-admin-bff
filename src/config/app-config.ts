@@ -1,4 +1,8 @@
-import { parseServiceApiKeys } from '@konnectere/bff-kit';
+import {
+  type DataAuditConfig,
+  dataAuditConfigFromEnv,
+  parseServiceApiKeys,
+} from '@konnectere/bff-kit';
 import { z } from 'zod';
 import { stripTrailingSlashes } from '../common/strip-slashes.js';
 
@@ -67,6 +71,8 @@ const envSchema = z.object({
   AUDIT_DATA_SOURCE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5000),
   /** Fuentes externas activas (hoy sólo `guardian`). Vacío = ninguna. */
   AUDIT_EXTERNAL_SOURCES: list.default([]),
+  /** Cada cuánto se ancla la cadena de auditoría de datos (ms; 0 = desactivado). Default 1 h. */
+  DATA_AUDIT_ANCHOR_INTERVAL_MS: z.coerce.number().int().min(0).default(3_600_000),
   GUARDIAN_ISSUER: z.url().optional(),
   GUARDIAN_TENANT_ID: z.string().min(1).optional(),
   GUARDIAN_CLIENT_ID: z.string().min(1).optional(),
@@ -134,6 +140,12 @@ export interface AppConfig {
   guardian?: GuardianConfig;
   /** Avisos de configuración incompleta (se loguean al arrancar; no impiden arrancar). */
   auditWarnings: string[];
+  /**
+   * Auditoría de datos de las tablas propias (bff-kit). El relay de admin-bff es siempre interno (copia directa a
+   * `data_change`) y sus eventos se escriben directo: `relay.url` y `events` de esta config no se usan.
+   */
+  dataAudit: DataAuditConfig;
+  dataAuditAnchorIntervalMs: number;
 }
 
 export interface AuditDataSourceConfig {
@@ -333,6 +345,22 @@ function buildIdentity(e: Env): AppConfig['identity'] {
   return identity;
 }
 
+function buildDataAudit(env: Record<string, string | undefined>): DataAuditConfig {
+  try {
+    const base = dataAuditConfigFromEnv({
+      ...env,
+      AUDIT_SOURCE_ID: env.AUDIT_SOURCE_ID ?? 'konnectere',
+    });
+    return {
+      ...base,
+      relay: { ...base.relay, enabled: base.enabled },
+      events: { ...base.events, enabled: false },
+    };
+  } catch (error) {
+    throw new ConfigError(error instanceof Error ? error.message : 'DATA_AUDIT_* inválida');
+  }
+}
+
 /** Valida el entorno y devuelve la configuración tipada. Lanza `ConfigError` con todos los problemas. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const e = parseEnv(env);
@@ -368,5 +396,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     auditDataSourceTimeoutMs: e.AUDIT_DATA_SOURCE_TIMEOUT_MS,
     ...(guardian ? { guardian } : {}),
     auditWarnings,
+    dataAudit: buildDataAudit(env),
+    dataAuditAnchorIntervalMs: e.DATA_AUDIT_ANCHOR_INTERVAL_MS,
   };
 }

@@ -1,7 +1,9 @@
 // Modelo público de la auditoría (contrato `/api/admin/v1/audit/*`) y modelo interno de los datos.
 
-export type AuditResult = 'success' | 'failure' | 'denied';
-export type SourceStatus = 'up' | 'down' | 'disabled';
+import type { AuditOutcome, AuditSourceStatus } from '@konnectere/contracts';
+
+export type AuditResult = AuditOutcome;
+export type SourceStatus = AuditSourceStatus;
 export type SourceCapability = 'events' | 'data' | 'verify';
 
 export interface AuditSourceInfo {

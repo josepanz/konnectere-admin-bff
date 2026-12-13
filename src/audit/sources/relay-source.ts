@@ -1,15 +1,11 @@
+import type { VerifyResult } from '@konnectere/contracts';
 import type { AuditDataSourceConfig } from '../../config/app-config.js';
 import type { VerifyItem } from '../audit.model.js';
 import { type FetchFn, UpstreamError, requestJson } from './http.js';
 
-interface BffVerifyResult {
-  ok: boolean;
-  checked?: number;
-  brokenAtSeq?: number;
-  failure?: string;
-  unavailable?: boolean;
-  verifiedAt?: string;
-}
+/** Respuesta de `POST /internal/data-audit/verify` de bff-kit. */
+type BffVerifyResult = Pick<VerifyResult, 'ok'> &
+  Partial<Pick<VerifyResult, 'checked' | 'brokenAtSeq' | 'failure' | 'unavailable' | 'verifiedAt'>>;
 
 /**
  * Cliente de un BFF que relaya cambios de datos: su `/internal/data-audit` (`bff-kit`). Sirve para verificar
