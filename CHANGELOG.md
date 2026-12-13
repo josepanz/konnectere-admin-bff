@@ -1,3 +1,9 @@
+## [1.3.0-beta.3](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0-beta.2...v1.3.0-beta.3) (2026-12-13)
+
+### Bug Fixes
+
+* **deps:** toma bff-kit y contracts 1.8.0 de platform ([61156e8](https://github.com/josepanz/konnectere-admin-bff/commit/61156e8f5dc4350bc369e687feb15479add7aced))
+
 ## [1.3.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.3.0-beta.1...v1.3.0-beta.2) (2026-12-13)
 
 ### Bug Fixes
