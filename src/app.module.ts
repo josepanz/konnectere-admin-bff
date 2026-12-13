@@ -21,6 +21,7 @@ import {
   throttlerOptions,
 } from './app.module-options.js';
 import { AuditController, InternalAuditController } from './audit/audit.controller.js';
+import { AuditRetentionService } from './audit/audit-retention.service.js';
 import { AuditInterceptor } from './audit/audit.interceptor.js';
 import { AuditRepository } from './audit/audit.repository.js';
 import { AuditService } from './audit/audit.service.js';
@@ -103,6 +104,7 @@ export class AppModule implements NestModule {
           useFactory: identityAdapterFactory(config),
         },
         AuditService,
+        AuditRetentionService,
         SettingsService,
         SystemService,
       ],

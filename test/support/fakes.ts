@@ -62,6 +62,9 @@ export class InMemoryAuditRepository extends AuditRepository {
   readonly events: (AuditEventRecord & { key?: string; hash?: string })[] = [];
   private seq = 0;
   failInsert = false;
+  /** Si es un número, `list` lanza a partir de la llamada N (1-based). */
+  failListFrom: number | undefined;
+  private listCalls = 0;
 
   async ping() {}
 
@@ -95,7 +98,18 @@ export class InMemoryAuditRepository extends AuditRepository {
     return { record, created: true };
   }
 
+  async purgeOlderThan(cutoff: Date) {
+    const keep = this.events.filter((e) => e.occurredAt >= cutoff);
+    const removed = this.events.length - keep.length;
+    this.events.splice(0, this.events.length, ...keep);
+    return removed;
+  }
+
   async list(f: AuditFilter) {
+    this.listCalls += 1;
+    if (this.failListFrom !== undefined && this.listCalls >= this.failListFrom) {
+      throw new Error('db caída al listar');
+    }
     return this.events
       .filter((e) => !f.actor || e.actor.userId === f.actor)
       .filter((e) => !f.module || e.module === f.module)
