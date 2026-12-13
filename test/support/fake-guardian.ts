@@ -1,3 +1,4 @@
+/* eslint-disable complexity, sonarjs/cognitive-complexity -- servidor HTTP fake: un único manejador con las rutas de guardian */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 

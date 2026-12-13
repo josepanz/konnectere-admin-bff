@@ -101,39 +101,39 @@ interface State {
   exists: boolean;
 }
 
+/** Aplica un cambio (no delete) sobre el estado: los redactados pasan a desconocidos, el resto toma su valor. */
+function applyChange(state: State, change: DataChangeRecord): void {
+  const data = change.newData ?? {};
+  const values = { ...state.values };
+  for (const column of change.changedColumns) {
+    if (!Object.hasOwn(data, column)) {
+      // Sin valor: se quita sin `delete` dinámico (reconstruye el objeto abajo).
+      state.unknown.add(column);
+    }
+  }
+  for (const [k, v] of Object.entries(data)) {
+    values[k] = v;
+    state.unknown.delete(k);
+  }
+  state.values = Object.fromEntries(Object.entries(values).filter(([k]) => !state.unknown.has(k)));
+  state.exists = true;
+}
+
 /** Estado del registro tras aplicar los cambios (ordenados por versión ascendente) hasta `version` inclusive. */
 export function stateAt(changes: readonly DataChangeRecord[], version: number): State {
   const state: State = { values: {}, unknown: new Set(), exists: false };
   let first = true;
   for (const change of changes) {
     if (change.version > version) break;
-    if (first && change.operation === 'U') {
-      // Sin el insert (purgado), lo que se sabe del estado anterior son los valores `old_data` de la primera versión.
-      Object.assign(state.values, change.oldData ?? {});
-    }
+    // Sin el insert (purgado), lo que se sabe del estado anterior son los valores `old_data` de la primera versión.
+    if (first && change.operation === 'U') Object.assign(state.values, change.oldData ?? {});
     first = false;
-    if (change.operation === 'D') {
+    if (change.operation !== 'U') {
       state.values = {};
       state.unknown = new Set();
       state.exists = false;
-      continue;
     }
-    if (change.operation === 'I') {
-      state.values = {};
-      state.unknown = new Set();
-    }
-    state.exists = true;
-    const data = change.newData ?? {};
-    for (const column of change.changedColumns) {
-      if (!Object.hasOwn(data, column)) {
-        delete state.values[column];
-        state.unknown.add(column);
-      }
-    }
-    for (const [k, v] of Object.entries(data)) {
-      state.values[k] = v;
-      state.unknown.delete(k);
-    }
+    if (change.operation !== 'D') applyChange(state, change);
   }
   return state;
 }
@@ -150,6 +150,27 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   );
 }
 
+function diffField(
+  a: State,
+  b: State,
+  field: string,
+  touched: ReadonlySet<string>,
+): FieldDiff | undefined {
+  if (a.unknown.has(field) || b.unknown.has(field)) {
+    const changed = touched.has(field) || a.unknown.has(field) !== b.unknown.has(field);
+    return changed ? { field, kind: 'redacted' } : undefined;
+  }
+  const inA = Object.hasOwn(a.values, field);
+  const inB = Object.hasOwn(b.values, field);
+  if (inA && inB) {
+    return deepEqual(a.values[field], b.values[field])
+      ? undefined
+      : { field, kind: 'changed', before: a.values[field], after: b.values[field] };
+  }
+  if (inB) return { field, kind: 'added', after: b.values[field] };
+  return inA ? { field, kind: 'removed', before: a.values[field] } : undefined;
+}
+
 /** Diferencias entre el estado reconstruido en las versiones `from` y `to` (`from <= to`). */
 export function compareVersions(
   changes: readonly DataChangeRecord[],
@@ -159,32 +180,17 @@ export function compareVersions(
   if (from === to) return [];
   const a = stateAt(changes, from);
   const b = stateAt(changes, to);
-  const touched = new Set<string>();
-  for (const c of changes) {
-    if (c.version > from && c.version <= to) for (const col of c.changedColumns) touched.add(col);
-  }
+  const touched = new Set<string>(
+    changes.filter((c) => c.version > from && c.version <= to).flatMap((c) => c.changedColumns),
+  );
   const keys = new Set<string>([
     ...Object.keys(a.values),
     ...Object.keys(b.values),
     ...a.unknown,
     ...b.unknown,
   ]);
-  const out: FieldDiff[] = [];
-  for (const field of [...keys].sort()) {
-    if (a.unknown.has(field) || b.unknown.has(field)) {
-      if (touched.has(field) || a.unknown.has(field) !== b.unknown.has(field)) {
-        out.push({ field, kind: 'redacted' });
-      }
-      continue;
-    }
-    const inA = Object.hasOwn(a.values, field);
-    const inB = Object.hasOwn(b.values, field);
-    if (inA && inB) {
-      if (!deepEqual(a.values[field], b.values[field])) {
-        out.push({ field, kind: 'changed', before: a.values[field], after: b.values[field] });
-      }
-    } else if (inB) out.push({ field, kind: 'added', after: b.values[field] });
-    else if (inA) out.push({ field, kind: 'removed', before: a.values[field] });
-  }
-  return out;
+  return [...keys]
+    .sort()
+    .map((field) => diffField(a, b, field, touched))
+    .filter((d): d is FieldDiff => d !== undefined);
 }

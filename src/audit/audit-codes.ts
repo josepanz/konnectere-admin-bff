@@ -128,11 +128,11 @@ export function isAuditLocale(value: unknown): value is AuditLocale {
 
 /** `users.create` → `USERS_CREATE`; `settings.reset` → `SETTINGS_RESET`. Siempre cumple `AUDIT_CODE_PATTERN`. */
 export function deriveCode(action: string): string {
-  const base = action
+  const words = action
     .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 64);
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+  const base = words.join('_').slice(0, 64);
   return /^[A-Z]/.test(base) ? base : `X_${base}`.slice(0, 64);
 }
 

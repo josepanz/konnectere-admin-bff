@@ -1,6 +1,13 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
-import { CANON_VERSION, GENESIS_HASH, eventHash, type ChainRow } from './audit-chain.js';
+import {
+  CANON_VERSION,
+  GENESIS_HASH,
+  eventHash,
+  type ChainFields,
+  type ChainRow,
+} from './audit-chain.js';
+import { opt } from '../common/optional.js';
 import { deriveCode } from './audit-codes.js';
 import type { AuditResult } from './audit.model.js';
 import {
@@ -35,6 +42,54 @@ function toRecord(row: Row): AuditEventRecord {
     seq: row.seq === null ? null : Number(row.seq),
     hash: row.hash,
     canonVersion: row.canonVersion,
+  };
+}
+
+type Where = Prisma.AuditEventWhereInput | undefined;
+
+function outcomeClause(outcome: AuditFilter['outcome']): Where {
+  if (!outcome) return undefined;
+  if (outcome === 'denied') return { result: 'denied' };
+  // Filas anteriores al ecosistema: sin `result`, rige el enum `outcome`.
+  return { OR: [{ result: outcome }, { result: null, outcome }] };
+}
+
+function traceClause(traceId: string | undefined): Where {
+  return traceId ? { OR: [{ traceId }, { requestId: traceId }] } : undefined;
+}
+
+function textClause(q: string | undefined): Where {
+  if (!q) return undefined;
+  const contains = { contains: q, mode: 'insensitive' as const };
+  return {
+    OR: [
+      { code: contains },
+      { action: contains },
+      { resourceType: contains },
+      { resourceId: contains },
+      { actorUserId: contains },
+    ],
+  };
+}
+
+/** Campos que entran al hash (y se persisten) de un evento nuevo. */
+function chainFieldsOf(input: AuditEventInput, seq: number): ChainFields {
+  return {
+    seq,
+    source: input.source,
+    eventId: input.eventId ?? null,
+    code: input.code ?? deriveCode(input.action),
+    result: input.result ?? input.outcome,
+    actorUserId: input.actor.userId,
+    actorProvider: input.actor.provider,
+    resourceType: input.resource.type,
+    resourceId: input.resource.id ?? null,
+    module: input.module,
+    traceId: input.traceId ?? input.requestId ?? null,
+    ip: input.ip ?? null,
+    userAgent: input.userAgent ?? null,
+    occurredAt: input.occurredAt,
+    detail: input.detail ?? input.metadata ?? null,
   };
 }
 
@@ -97,28 +152,8 @@ export class PrismaAuditRepository extends AuditRepository {
     });
     const seq = Number(last?.seq ?? 0) + 1;
     const prevHash = last?.hash ?? GENESIS_HASH;
-    const code = input.code ?? deriveCode(input.action);
-    const result = input.result ?? input.outcome;
-    const detail = input.detail ?? input.metadata ?? null;
-    const traceId = input.traceId ?? input.requestId ?? null;
-    const resourceId = input.resource.id ?? null;
-    const hash = eventHash(prevHash, {
-      seq,
-      source: input.source,
-      eventId: input.eventId ?? null,
-      code,
-      result,
-      actorUserId: input.actor.userId,
-      actorProvider: input.actor.provider,
-      resourceType: input.resource.type,
-      resourceId,
-      module: input.module,
-      traceId,
-      ip: input.ip ?? null,
-      userAgent: input.userAgent ?? null,
-      occurredAt: input.occurredAt,
-      detail,
-    });
+    const fields = chainFieldsOf(input, seq);
+    const detail = fields.detail as Prisma.InputJsonObject | null;
     return tx.auditEvent.create({
       data: {
         occurredAt: input.occurredAt,
@@ -126,7 +161,7 @@ export class PrismaAuditRepository extends AuditRepository {
         actorProvider: input.actor.provider,
         action: input.action,
         resourceType: input.resource.type,
-        resourceId,
+        resourceId: fields.resourceId,
         module: input.module,
         outcome: input.outcome,
         // `metadata` sigue escribiéndose para que la versión anterior lea estos eventos.
@@ -135,61 +170,37 @@ export class PrismaAuditRepository extends AuditRepository {
         source: input.source,
         idempotencyKey: input.idempotencyKey ?? null,
         bodyHash: input.bodyHash ?? null,
-        eventId: input.eventId ?? null,
-        code,
-        result,
-        traceId,
-        ip: input.ip ?? null,
-        userAgent: input.userAgent ?? null,
-        ...(detail ? { detail: detail as Prisma.InputJsonObject } : {}),
+        eventId: fields.eventId,
+        code: fields.code,
+        result: fields.result,
+        traceId: fields.traceId,
+        ip: fields.ip,
+        userAgent: fields.userAgent,
+        ...(detail ? { detail } : {}),
         seq,
         prevHash,
-        hash,
+        hash: eventHash(prevHash, fields),
         canonVersion: CANON_VERSION,
       },
     });
   }
 
   private where(filter: Omit<AuditFilter, 'limit'>): Prisma.AuditEventWhereInput {
-    const and: Prisma.AuditEventWhereInput[] = [];
-    if (filter.outcome === 'denied') and.push({ result: 'denied' });
-    else if (filter.outcome) {
-      and.push({
-        OR: [{ result: filter.outcome }, { result: null, outcome: filter.outcome }],
-      });
-    }
-    if (filter.traceId)
-      and.push({ OR: [{ traceId: filter.traceId }, { requestId: filter.traceId }] });
-    if (filter.q) {
-      const contains = { contains: filter.q, mode: 'insensitive' as const };
-      and.push({
-        OR: [
-          { code: contains },
-          { action: contains },
-          { resourceType: contains },
-          { resourceId: contains },
-          { actorUserId: contains },
-        ],
-      });
-    }
+    const and = [outcomeClause(filter.outcome), traceClause(filter.traceId), textClause(filter.q)];
+    const clauses = and.filter((c): c is Prisma.AuditEventWhereInput => c !== undefined);
     return {
-      ...(filter.actor ? { actorUserId: filter.actor } : {}),
-      ...(filter.module ? { module: filter.module } : {}),
-      ...(filter.source ? { source: filter.source } : {}),
-      ...(filter.code ? { code: filter.code } : {}),
-      ...(filter.resourceType ? { resourceType: filter.resourceType } : {}),
-      ...(filter.resourceId ? { resourceId: filter.resourceId } : {}),
+      ...opt('actorUserId', filter.actor),
+      ...opt('module', filter.module),
+      ...opt('source', filter.source),
+      ...opt('code', filter.code),
+      ...opt('resourceType', filter.resourceType),
+      ...opt('resourceId', filter.resourceId),
       ...(filter.action ? { action: { contains: filter.action, mode: 'insensitive' } } : {}),
       ...(filter.from || filter.to
-        ? {
-            occurredAt: {
-              ...(filter.from ? { gte: filter.from } : {}),
-              ...(filter.to ? { lte: filter.to } : {}),
-            },
-          }
+        ? { occurredAt: { ...opt('gte', filter.from), ...opt('lte', filter.to) } }
         : {}),
       ...(filter.cursor ? { id: { lt: filter.cursor } } : {}),
-      ...(and.length > 0 ? { AND: and } : {}),
+      ...(clauses.length > 0 ? { AND: clauses } : {}),
     };
   }
 

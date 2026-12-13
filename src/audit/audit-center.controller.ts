@@ -162,14 +162,18 @@ export class AuditCenterController {
   @RequirePermissions('admin:audit.read')
   @ApiOperation({ summary: 'Detalle de un evento con los cambios de datos de su traza' })
   event(
-    @Param('source') source: string,
-    @Param('id') id: string,
+    @Param() params: { source: string; id: string },
     @Query() query: unknown,
     @Headers('accept-language') acceptLanguage: string | undefined,
     @Req() req: RequestLike,
   ) {
     const { lang } = parseOrBadRequest(langQuery, query);
-    return this.center.getEvent(source, id, resolveLang(lang, acceptLanguage), canSeeData(req));
+    return this.center.getEvent(
+      params.source,
+      params.id,
+      resolveLang(lang, acceptLanguage),
+      canSeeData(req),
+    );
   }
 
   @Get('data-changes')
@@ -188,7 +192,7 @@ export class AuditCenterController {
     @Param('recordId') recordId: string,
     @Query() query: unknown,
   ) {
-    return this.center.history(source, table, recordId, parseOrBadRequest(historyQuery, query));
+    return this.center.history({ source, table, recordId }, parseOrBadRequest(historyQuery, query));
   }
 
   @Get('records/:source/:table/:recordId/compare')
@@ -201,7 +205,7 @@ export class AuditCenterController {
     @Query() query: unknown,
   ) {
     const { from, to } = parseOrBadRequest(compareQuery, query);
-    return this.center.compare(source, table, recordId, from, to);
+    return this.center.compare({ source, table, recordId }, { from, to });
   }
 
   @Get('traces/:traceId')

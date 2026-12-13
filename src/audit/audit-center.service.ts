@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { opt } from '../common/optional.js';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import type { Page } from '../common/pagination.js';
 import { type AuditLocale, deriveCode, resolveCode } from './audit-codes.js';
@@ -33,6 +34,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Tope de cambios de datos de un evento / una traza (§9.1.2). */
 export const TRACE_DATA_CAP = 200;
 const TRACE_EVENTS_CAP = 200;
+
+/** Registro (de una fuente) cuyo historial se consulta. */
+export interface RecordRef {
+  source: string;
+  table: string;
+  recordId: string;
+}
 
 export const OUTCOME_OF = (r: AuditEventRecord): AuditResult => r.result ?? r.outcome;
 
@@ -81,12 +89,12 @@ export class AuditCenterService {
       outcome: OUTCOME_OF(r),
       actor: { id: r.actor.userId, provider: r.actor.provider },
       module: r.module,
-      resource: { type: r.resource.type, ...(r.resource.id ? { id: r.resource.id } : {}) },
-      ...(traceId ? { traceId } : {}),
-      ...(r.ip ? { ip: r.ip } : {}),
-      ...(r.userAgent ? { userAgent: r.userAgent } : {}),
-      ...(detail ? { detail } : {}),
-      ...(r.hash ? { hash: r.hash } : {}),
+      resource: { type: r.resource.type, ...opt('id', r.resource.id) },
+      ...opt('traceId', traceId),
+      ...opt('ip', r.ip),
+      ...opt('userAgent', r.userAgent),
+      ...opt('detail', detail),
+      ...opt('hash', r.hash),
       dataChangesCount,
     };
   }
@@ -265,11 +273,10 @@ export class AuditCenterService {
   }
 
   async history(
-    sourceId: string,
-    table: string,
-    recordId: string,
+    ref: RecordRef,
     page: { cursor?: string | undefined; limit: number },
   ): Promise<HistoryPage> {
+    const { source: sourceId, table, recordId } = ref;
     const source = await this.registry.resolve(sourceId);
     const changes = await this.recordChanges(source, table, recordId);
     const first = changes[0] as DataChangeRecord;
@@ -303,12 +310,11 @@ export class AuditCenterService {
   }
 
   async compare(
-    sourceId: string,
-    table: string,
-    recordId: string,
-    from: number,
-    to: number,
+    ref: RecordRef,
+    range: { from: number; to: number },
   ): Promise<{ from: number; to: number; fields: FieldDiff[] }> {
+    const { source: sourceId, table, recordId } = ref;
+    const { from, to } = range;
     if (from > to) throw new BadRequestException('from debe ser menor o igual que to');
     const source = await this.registry.resolve(sourceId);
     const changes = await this.recordChanges(source, table, recordId);

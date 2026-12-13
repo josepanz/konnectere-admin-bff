@@ -1,3 +1,4 @@
+/* eslint-disable complexity -- fakes en memoria que imitan la lógica de los repositorios */
 import { randomUUID } from 'node:crypto';
 import { ConflictException } from '@nestjs/common';
 import type { RedisWritable } from '@konnectere/bff-kit';

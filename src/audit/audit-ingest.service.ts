@@ -69,42 +69,58 @@ export class AuditIngestService {
 
   async ingestDataChanges(body: DataChangesBatchBody, serviceId: string): Promise<IngestResult> {
     this.assertSource(body.source, serviceId);
-    const inputs: DataChangeInput[] = body.changes.map((c) => {
-      const oldData = stripSecretColumns(c.oldData);
-      const newData = stripSecretColumns(c.newData);
-      // Una columna quitada por nombre de secreto sigue figurando como cambiada (se informa `redacted`).
-      const stripped = [
-        ...Object.keys(c.oldData ?? {}).filter((k) => !(oldData && k in oldData)),
-        ...Object.keys(c.newData ?? {}).filter((k) => !(newData && k in newData)),
-      ];
-      const changedColumns = [...new Set([...c.changedColumns, ...stripped])];
-      return {
-        source: body.source,
-        seq: c.seq,
-        module: c.module ?? body.module ?? moduleOfSource(body.source),
-        table: c.table,
-        recordId: c.recordId,
-        operation: c.operation,
-        version: c.audVersion ?? null,
-        changedColumns,
-        oldData,
-        newData,
-        checksum: c.checksum ?? null,
-        prevSignature: c.prevSignature ?? null,
-        changeSignature: c.changeSignature ?? null,
-        prevRowHash: c.prevRowHash ?? null,
-        rowHash: c.rowHash ?? null,
-        actor: c.actor,
-        reason: c.reason ?? null,
-        traceId: c.traceId ?? null,
-        ip: c.ip ?? null,
-        userAgent: c.userAgent ?? null,
-        origin: c.origin ?? null,
-        at: new Date(c.at),
-      };
-    });
+    const inputs = body.changes.map((c) => toChangeInput(body, c));
     const result = await this.data.insertMany(inputs);
     this.registry.invalidate();
     return { received: inputs.length, ...result };
   }
+}
+
+const orNull = <T>(value: T | null | undefined): T | null => value ?? null;
+
+/** Columnas con nombre de secreto que `stripSecretColumns` quitó: siguen figurando como cambiadas (`redacted`). */
+function strippedKeys(
+  original: Record<string, unknown> | null | undefined,
+  kept: Record<string, unknown> | null,
+): string[] {
+  return Object.keys(original ?? {}).filter((k) => !kept || !(k in kept));
+}
+
+function toChangeInput(
+  body: DataChangesBatchBody,
+  c: DataChangesBatchBody['changes'][number],
+): DataChangeInput {
+  const oldData = stripSecretColumns(c.oldData);
+  const newData = stripSecretColumns(c.newData);
+  const changedColumns = [
+    ...new Set([
+      ...c.changedColumns,
+      ...strippedKeys(c.oldData, oldData),
+      ...strippedKeys(c.newData, newData),
+    ]),
+  ];
+  return {
+    source: body.source,
+    seq: c.seq,
+    module: c.module ?? body.module ?? moduleOfSource(body.source),
+    table: c.table,
+    recordId: c.recordId,
+    operation: c.operation,
+    version: orNull(c.audVersion),
+    changedColumns,
+    oldData,
+    newData,
+    checksum: orNull(c.checksum),
+    prevSignature: orNull(c.prevSignature),
+    changeSignature: orNull(c.changeSignature),
+    prevRowHash: orNull(c.prevRowHash),
+    rowHash: orNull(c.rowHash),
+    actor: c.actor,
+    reason: orNull(c.reason),
+    traceId: orNull(c.traceId),
+    ip: orNull(c.ip),
+    userAgent: orNull(c.userAgent),
+    origin: orNull(c.origin),
+    at: new Date(c.at),
+  };
 }
