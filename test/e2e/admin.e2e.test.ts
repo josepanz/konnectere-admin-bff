@@ -5,12 +5,14 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule, IDENTITY_FETCH } from '../../src/app.module.js';
 import { AuditRepository } from '../../src/audit/audit.repository.js';
+import { DataChangeRepository } from '../../src/audit/data-change.repository.js';
 import { configureApp } from '../../src/bootstrap.js';
 import { SettingsRepository } from '../../src/settings/settings.repository.js';
 import { SYSTEM_FETCH } from '../../src/system/system.service.js';
 import {
   FakeRedis,
   InMemoryAuditRepository,
+  InMemoryDataChangeRepository,
   InMemorySettingsRepository,
   SERVICE_KEY,
   loginAs,
@@ -32,6 +34,7 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
     IDENTITY_HTTP_RETRIES: '0',
     SYSTEM_MODULES: 'auth=http://auth.test/api/auth/v1,crm=http://crm.test/api/crm/v1',
     AUDIT_EXPORT_MAX_ROWS: '1000',
+    DATA_AUDIT_ENABLED: 'false',
     ...extra,
   };
 }
@@ -46,6 +49,7 @@ interface Harness {
   app: NestExpressApplication;
   redis: FakeRedis;
   audit: InMemoryAuditRepository;
+  dataChanges: InMemoryDataChangeRepository;
   settings: InMemorySettingsRepository;
   upstream: ReturnType<typeof vi.fn>;
 }
@@ -53,6 +57,7 @@ interface Harness {
 async function boot(extra: Record<string, string> = {}): Promise<Harness> {
   const redis = new FakeRedis();
   const audit = new InMemoryAuditRepository();
+  const dataChanges = new InMemoryDataChangeRepository();
   const settings = new InMemorySettingsRepository();
   const upstream = vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url);
@@ -86,6 +91,8 @@ async function boot(extra: Record<string, string> = {}): Promise<Harness> {
   })
     .overrideProvider(AuditRepository)
     .useValue(audit)
+    .overrideProvider(DataChangeRepository)
+    .useValue(dataChanges)
     .overrideProvider(SettingsRepository)
     .useValue(settings)
     .overrideProvider(IDENTITY_FETCH)
@@ -96,7 +103,7 @@ async function boot(extra: Record<string, string> = {}): Promise<Harness> {
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app, '9.9.9');
   await app.init();
-  return { app, redis, audit, settings, upstream };
+  return { app, redis, audit, dataChanges, settings, upstream };
 }
 
 describe('admin-bff e2e', () => {
