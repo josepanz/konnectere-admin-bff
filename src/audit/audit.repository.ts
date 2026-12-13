@@ -52,4 +52,6 @@ export abstract class AuditRepository {
   abstract insert(input: AuditEventInput): Promise<{ record: AuditEventRecord; created: boolean }>;
   /** Más recientes primero; `cursor` = id del último elemento de la página anterior. */
   abstract list(filter: AuditFilter): Promise<AuditEventRecord[]>;
+  /** Borra (en lotes) los eventos con `occurredAt` anterior a `cutoff`. Devuelve cuántos eliminó. */
+  abstract purgeOlderThan(cutoff: Date, batchSize?: number): Promise<number>;
 }

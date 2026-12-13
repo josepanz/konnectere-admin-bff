@@ -11,6 +11,9 @@ data:
   SWAGGER_ENABLED: 'false'
   SESSION_STRATEGY: redis
   IDENTITY_ADMIN_ADAPTER: konnectere-auth
+  # Debe terminar en /api/auth/v1/internal; la clave en claro (AUTH_SERVICE_API_KEY) va en el Secret.
   AUTH_INTERNAL_URL: http://konnectere-auth-bff/api/auth/v1/internal
+  # Purga de eventos de auditoría anteriores a audit.retentionDays (minutos; 0 = desactivada).
+  AUDIT_PURGE_INTERVAL_MINUTES: '360'
   # id=url del BFF (base con /api/<id>/v1) separados por coma
   SYSTEM_MODULES: auth=http://konnectere-auth-bff/api/auth/v1

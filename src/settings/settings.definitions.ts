@@ -86,7 +86,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     {
       key: 'security.sessionIdleMinutes',
       group: 'security',
-      description: 'Inactividad máxima de sesión (informativo para los BFFs)',
+      description: 'Inactividad máxima de sesión (la aplica auth-bff vía /internal/settings)',
     },
     { def: 30, min: 5, max: 1440 },
   ),
@@ -94,7 +94,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     {
       key: 'security.passwordMinLength',
       group: 'security',
-      description: 'Largo mínimo de contraseña recomendado',
+      description: 'Largo mínimo de contraseña (lo aplica auth-bff vía /internal/settings)',
     },
     { def: 12, min: 8, max: 64 },
   ),
@@ -102,7 +102,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     {
       key: 'audit.retentionDays',
       group: 'audit',
-      description: 'Días de retención de la auditoría',
+      description: 'Días de retención de la auditoría (purga programada en admin-bff)',
     },
     { def: 365, min: 30, max: 3650 },
   ),
