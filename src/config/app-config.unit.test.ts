@@ -80,3 +80,74 @@ describe('loadConfig', () => {
     ]);
   });
 });
+
+describe('loadConfig: ecosistema de auditoría', () => {
+  const guardian = {
+    AUDIT_EXTERNAL_SOURCES: 'guardian',
+    GUARDIAN_ISSUER: 'https://guardian.example.test/',
+    GUARDIAN_TENANT_ID: 't1',
+    GUARDIAN_CLIENT_ID: 'cid',
+    GUARDIAN_CLIENT_SECRET: 'sec',
+  };
+
+  it('sin variables nuevas: guardian desactivado y valores por defecto', () => {
+    const c = loadConfig(base);
+    expect(c.guardian).toBeUndefined();
+    expect(c.logsUrlTemplate).toBeUndefined();
+    expect(c.auditDataSources).toEqual([]);
+    expect(c.auditCsvMaxRows).toBe(10_000);
+    expect(c.auditRecordHistoryMax).toBe(5000);
+    expect(c.ingestMaxBodyKb).toBe(2048);
+    expect(c.dataAuditAnchorIntervalMs).toBe(3_600_000);
+    expect(c.auditWarnings).toEqual([]);
+    expect(c.dataAudit.source).toBe('konnectere');
+    expect(c.dataAudit.events.enabled).toBe(false);
+  });
+
+  it('guardian con credenciales completas; incompleto se desactiva con aviso (no rompe)', () => {
+    const on = loadConfig({ ...base, ...guardian, GUARDIAN_SCOPE: ' audit:read ' });
+    expect(on.guardian).toMatchObject({
+      issuer: 'https://guardian.example.test',
+      tenantId: 't1',
+      scope: 'audit:read',
+      timeoutMs: 5000,
+      breakerFailures: 3,
+    });
+    const partial = loadConfig({ ...base, ...guardian, GUARDIAN_CLIENT_SECRET: '' });
+    expect(partial.guardian).toBeUndefined();
+    expect(partial.auditWarnings[0]).toMatch(/GUARDIAN_CLIENT_SECRET/);
+    expect(loadConfig({ ...base, AUDIT_EXTERNAL_SOURCES: 'otra' }).auditWarnings[0]).toMatch(
+      /otra/,
+    );
+  });
+
+  it('fuentes de datos con su API key y plantilla de logs validada', () => {
+    const c = loadConfig({
+      ...base,
+      AUDIT_DATA_SOURCES:
+        'crm-bff=http://crm/api/crm/v1/internal/data-audit/, content-bff=http://c/x',
+      AUDIT_DATA_SOURCES_API_KEYS: 'crm-bff:k1',
+      LOGS_URL_TEMPLATE: 'https://logs.example.test/?q={traceId}',
+    });
+    expect(c.auditDataSources).toEqual([
+      { id: 'crm-bff', url: 'http://crm/api/crm/v1/internal/data-audit', apiKey: 'k1' },
+      { id: 'content-bff', url: 'http://c/x' },
+    ]);
+    expect(c.logsUrlTemplate).toContain('{traceId}');
+    expect(loadConfig({ ...base, LOGS_URL_TEMPLATE: 'https://x' }).auditWarnings[0]).toMatch(
+      /traceId/,
+    );
+    expect(() => loadConfig({ ...base, AUDIT_DATA_SOURCES: 'mal' })).toThrow(/AUDIT_DATA_SOURCES/);
+    expect(() => loadConfig({ ...base, AUDIT_DATA_SOURCES_API_KEYS: 'mal' })).toThrow(/id:key/);
+  });
+
+  it('DATA_AUDIT_*: valores inválidos se reportan como ConfigError; el relay sigue a la auditoría', () => {
+    expect(() => loadConfig({ ...base, DATA_AUDIT_ENABLED: 'quizás' })).toThrow(ConfigError);
+    const off = loadConfig({ ...base, DATA_AUDIT_ENABLED: 'false' });
+    expect(off.dataAudit.relay.enabled).toBe(false);
+    expect(loadConfig({ ...base, NODE_ENV: 'production' }).dataAudit.enabled).toBe(false);
+    expect(
+      loadConfig({ ...base, DATA_AUDIT_ANCHOR_INTERVAL_MS: '0' }).dataAuditAnchorIntervalMs,
+    ).toBe(0);
+  });
+});

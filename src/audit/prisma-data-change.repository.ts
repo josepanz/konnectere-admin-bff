@@ -81,11 +81,12 @@ export class PrismaDataChangeRepository extends DataChangeRepository {
     const memo = new Map<string, number>();
     const out: number[] = [];
     for (const c of inputs) {
+      const key = `${c.source}\u0000${c.table}\u0000${c.recordId}`;
       if (c.version !== null) {
+        memo.set(key, c.version);
         out.push(c.version);
         continue;
       }
-      const key = `${c.source}\u0000${c.table}\u0000${c.recordId}`;
       let current = memo.get(key);
       if (current === undefined) {
         const last = await this.prisma.dataChange.findFirst({

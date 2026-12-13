@@ -15,6 +15,10 @@ const list = z.string().transform((value) =>
     .filter(Boolean),
 );
 
+/** Vacío (`VAR=`) equivale a no definida: así un ConfigMap con valores en blanco no rompe el arranque. */
+const blankIsUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3002),
@@ -73,10 +77,10 @@ const envSchema = z.object({
   AUDIT_EXTERNAL_SOURCES: list.default([]),
   /** Cada cuánto se ancla la cadena de auditoría de datos (ms; 0 = desactivado). Default 1 h. */
   DATA_AUDIT_ANCHOR_INTERVAL_MS: z.coerce.number().int().min(0).default(3_600_000),
-  GUARDIAN_ISSUER: z.url().optional(),
-  GUARDIAN_TENANT_ID: z.string().min(1).optional(),
-  GUARDIAN_CLIENT_ID: z.string().min(1).optional(),
-  GUARDIAN_CLIENT_SECRET: z.string().min(1).optional(),
+  GUARDIAN_ISSUER: z.preprocess(blankIsUndefined, z.url().optional()),
+  GUARDIAN_TENANT_ID: z.preprocess(blankIsUndefined, z.string().min(1).optional()),
+  GUARDIAN_CLIENT_ID: z.preprocess(blankIsUndefined, z.string().min(1).optional()),
+  GUARDIAN_CLIENT_SECRET: z.preprocess(blankIsUndefined, z.string().min(1).optional()),
   /** Scope(s) pedidos en el client credentials (opcional, separados por espacio). */
   GUARDIAN_SCOPE: z.string().optional(),
   GUARDIAN_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5000),
