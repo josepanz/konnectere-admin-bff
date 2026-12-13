@@ -14,6 +14,8 @@ export function configureApp(app: NestExpressApplication, version: string): void
   app.useLogger(app.get(Logger));
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', true);
+  // El relay de cambios de datos envía lotes que superan el límite por defecto (100 KB).
+  app.useBodyParser('json', { limit: `${config.ingestMaxBodyKb}kb` });
   app.use(helmet());
   app.use(serviceVersionMiddleware(version));
   app.setGlobalPrefix(GLOBAL_PREFIX);

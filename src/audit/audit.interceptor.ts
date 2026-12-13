@@ -10,19 +10,23 @@ import type { RequestLike } from '@konnectere/bff-kit';
 import { type Observable, catchError, concatMap, from, throwError } from 'rxjs';
 import { AuditService } from './audit.service.js';
 import { redactMetadata } from './audit.dto.js';
+import { maskIp, summarizeUserAgent } from './audit-map.js';
 
 export const AUDIT_META = 'konnectere:audit';
 
 export interface AuditMeta {
   action: string;
   resourceType: string;
+  /** Código del catálogo; si falta se deriva de `action` (`users.create` → `USERS_CREATE`). */
+  code?: string;
 }
 
 /** Marca un handler de mutación para que quede en la auditoría central (éxito o fallo). */
-export const Audit = (action: string, resourceType: string): MethodDecorator =>
-  SetMetadata(AUDIT_META, { action, resourceType } satisfies AuditMeta);
+export const Audit = (action: string, resourceType: string, code?: string): MethodDecorator =>
+  SetMetadata(AUDIT_META, { action, resourceType, ...(code ? { code } : {}) } satisfies AuditMeta);
 
 interface AuditedRequest extends RequestLike {
+  ip?: string;
   params?: Record<string, string | undefined>;
   body?: unknown;
 }
@@ -53,6 +57,12 @@ export class AuditInterceptor implements NestInterceptor {
     const requestIdHeader = request.headers['x-request-id'];
     const requestId = Array.isArray(requestIdHeader) ? requestIdHeader[0] : requestIdHeader;
 
+    const ip = maskIp(request.ip);
+    const userAgentHeader = request.headers['user-agent'];
+    const userAgent = summarizeUserAgent(
+      Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader,
+    );
+
     const record = async (outcome: 'success' | 'failure', result: unknown, error?: unknown) => {
       const session = request.session;
       if (!session) return;
@@ -61,6 +71,7 @@ export class AuditInterceptor implements NestInterceptor {
       await this.audit.recordOwn({
         actor: { userId: session.userId, provider: session.provider },
         action: meta.action,
+        ...(meta.code ? { code: meta.code } : {}),
         resource: { type: meta.resourceType, ...(id ? { id } : {}) },
         outcome,
         metadata: {
@@ -71,6 +82,8 @@ export class AuditInterceptor implements NestInterceptor {
           ...(error instanceof Error ? { error: error.message.slice(0, 300) } : {}),
         },
         ...(requestId ? { requestId } : {}),
+        ...(ip ? { ip } : {}),
+        ...(userAgent ? { userAgent } : {}),
         occurredAt: new Date(),
       });
     };

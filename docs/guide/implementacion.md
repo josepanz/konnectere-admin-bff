@@ -89,7 +89,9 @@ pnpm test                                                  # unit + integration 
 pnpm exec vitest run --project e2e test/e2e/admin.e2e.test.ts
 ```
 
-Los e2e usan fakes (`test/support/fakes.ts`, función `loginAs` para simular sesión con permisos).
+Los e2e usan fakes (`test/support/fakes.ts`, función `loginAs` para simular sesión con permisos) y un servidor HTTP fake de guardian (`test/support/fake-guardian.ts`).
+
+Los tests de integración (`test/integration/*.int.test.ts`) necesitan Postgres con las migraciones aplicadas y `TEST_DATABASE_URL`; sin esa variable se omiten. En el CI corren contra un service container de Postgres 18 (`.github/workflows/ci.yml`). No hace falta Docker local para el resto de los tests.
 
 ---
 
@@ -133,6 +135,9 @@ El pipeline (`deploy.yml`) hace este orden automáticamente; el comando `apply -
 - `AUTH_INTERNAL_URL` apunta al Service de auth dentro del cluster (con prefijo y `/internal`).
 - `SYSTEM_MODULES` consulta `/health/ready` de cada BFF: la NetworkPolicy de egreso debe permitir esos destinos.
 - Para el adaptador `keycloak`, el egreso debe llegar al origen de Keycloak.
+- Los BFF que relayan auditoría llegan a admin-bff por `/internal/data-changes` y `/internal/audit-events` (ingreso desde pods `part-of: konnectere`, ya permitido). Si se verifican desde admin-bff (`AUDIT_DATA_SOURCES`), el egreso hacia ellos también está cubierto.
+- guardian como fuente de auditoría: egreso HTTPS hacia `GUARDIAN_ISSUER`; fuera del cluster, abrir la regla `ipBlock` comentada en `k8s/base/networkpolicy.yaml` en el overlay. Ver [guardian.md](./guardian.md).
+- `DATA_AUDIT_ENABLED=true` en producción y la migración `20261214000100_data_audit` (corre con el Job `migrate`).
 
 ---
 

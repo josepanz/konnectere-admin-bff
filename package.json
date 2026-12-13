@@ -29,12 +29,13 @@
     "test:integration": "vitest run --project integration --maxWorkers=2",
     "test:e2e": "vitest run --project e2e --maxWorkers=2",
     "verify:forbidden": "node scripts/check-forbidden.mjs",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:forbidden",
     "release:dry": "semantic-release --dry-run --no-ci",
     "prepare": "husky"
   },
   "dependencies": {
-    "@konnectere/bff-kit": "npm:@josepanz/konnectere-bff-kit@^1.8.0",
-    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@^1.8.0",
+    "@konnectere/bff-kit": "npm:@josepanz/konnectere-bff-kit@^1.11.0",
+    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@^1.11.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",

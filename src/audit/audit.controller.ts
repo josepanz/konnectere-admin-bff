@@ -9,6 +9,7 @@ import {
   UseGuards,
   Body,
   Headers,
+  HttpCode,
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -23,7 +24,14 @@ import type { Response } from 'express';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { parseOrBadRequest } from '../common/zod.js';
 import { UserAuth } from '../common/user-auth.js';
-import { auditEventBody, auditListQuery, idempotencyKey } from './audit.dto.js';
+import {
+  auditEventBody,
+  auditEventsBatchBody,
+  auditListQuery,
+  dataChangesBatchBody,
+  idempotencyKey,
+} from './audit.dto.js';
+import { AuditIngestService } from './audit-ingest.service.js';
 import { AuditService } from './audit.service.js';
 import { csvRow } from './csv.js';
 import { BadRequestException } from '@nestjs/common';
@@ -43,6 +51,7 @@ const CSV_HEADER = [
   'metadata',
 ];
 
+/** @deprecated Versión anterior de admin-web: se mantiene hasta la próxima major; usar `GET /audit/events`. */
 @ApiTags('audit')
 @Controller('audit-events')
 @UserAuth()
@@ -55,7 +64,8 @@ export class AuditController {
   @Get()
   @RequirePermissions('admin:audit.read')
   @ApiOperation({
-    summary: 'Eventos de auditoría (cursor, filtros actor/module/action/outcome/from/to)',
+    deprecated: true,
+    summary: 'DEPRECADO (usar GET /audit/events): eventos de auditoría con el formato anterior',
   })
   list(@Query() query: unknown) {
     return this.audit.list(parseOrBadRequest(auditListQuery, query));
@@ -63,7 +73,11 @@ export class AuditController {
 
   @Get('export.csv')
   @RequirePermissions('admin:audit.read')
-  @ApiOperation({ summary: 'Exporta el filtro a CSV en streaming (tope AUDIT_EXPORT_MAX_ROWS)' })
+  @ApiOperation({
+    deprecated: true,
+    summary:
+      'DEPRECADO (usar GET /audit/events/export): CSV en streaming (tope AUDIT_EXPORT_MAX_ROWS)',
+  })
   async exportCsv(
     @Query() query: unknown,
     @Req() req: RequestLike,
@@ -136,22 +150,34 @@ export class AuditController {
 @SkipThrottle()
 @ApiSecurity('api-key')
 export class InternalAuditController {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly ingest: AuditIngestService,
+  ) {}
 
   @Post()
   @ApiHeader({ name: 'X-Api-Key', required: true })
-  @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiOperation({
-    summary: 'Registra un evento de auditoría de otro BFF (M2M, idempotente)',
-    description:
-      '201 { id, duplicate: false } la primera vez; 200 { id, duplicate: true } si la Idempotency-Key ya existía con el mismo cuerpo; 409 si el cuerpo difiere.',
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Obligatorio en el formato anterior (un evento); el lote usa `source + eventId`.',
   })
-  async ingest(
+  @ApiOperation({
+    summary: 'Registra eventos de auditoría de otro BFF (M2M, idempotente)',
+    description:
+      'Formato nuevo `{ source, events: [...] }` (hasta 500, dedupe `source + eventId`): 200 `{ received, inserted, duplicates }`. ' +
+      'Formato anterior (un evento con `Idempotency-Key`): 201 `{ id, duplicate: false }` la primera vez; 200 `{ id, duplicate: true }` si ya existía con el mismo cuerpo; 409 si el cuerpo difiere.',
+  })
+  async receive(
     @Body() body: unknown,
     @Headers('idempotency-key') key: string | undefined,
     @CurrentService() service: ServiceIdentity,
     @Res({ passthrough: true }) res: Response,
   ) {
+    if (isBatch(body)) {
+      res.status(200);
+      return this.ingest.ingestEvents(parseOrBadRequest(auditEventsBatchBody, body), service.id);
+    }
     if (!key) throw new BadRequestException('Falta el header Idempotency-Key');
     const parsedKey = parseOrBadRequest(idempotencyKey, key);
     const result = await this.audit.ingest(
@@ -161,5 +187,29 @@ export class InternalAuditController {
     );
     res.status(result.duplicate ? 200 : 201);
     return result;
+  }
+}
+
+const isBatch = (body: unknown): boolean =>
+  typeof body === 'object' && body !== null && Array.isArray((body as { events?: unknown }).events);
+
+@ApiTags('internal')
+@Controller('internal/data-changes')
+@UseGuards(ServiceAuthGuard)
+@SkipThrottle()
+@ApiSecurity('api-key')
+export class InternalDataChangesController {
+  constructor(private readonly ingest: AuditIngestService) {}
+
+  @Post()
+  @HttpCode(200)
+  @ApiHeader({ name: 'X-Api-Key', required: true })
+  @ApiOperation({
+    summary: 'Registra cambios de datos de un BFF (relay M2M, idempotente por source + seq)',
+    description:
+      'Cuerpo `{ source, changes: DataChange[] }` (hasta 500). 200 `{ received, inserted, duplicates }`.',
+  })
+  receive(@Body() body: unknown, @CurrentService() service: ServiceIdentity) {
+    return this.ingest.ingestDataChanges(parseOrBadRequest(dataChangesBatchBody, body), service.id);
   }
 }
