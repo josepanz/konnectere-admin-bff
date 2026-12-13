@@ -49,3 +49,10 @@ spec:
               - { key: app.kubernetes.io/part-of, operator: In, values: [konnectere] }
       ports:
         - { port: 3000, protocol: TCP }
+    # Egress a guardian (AUDIT_EXTERNAL_SOURCES=guardian) cuando está FUERA del cluster: habilitarlo en el overlay del
+    # ambiente acotando el CIDR de guardian (no dejar 0.0.0.0/0 en producción). Dentro del cluster ya lo cubren
+    # las reglas por namespaceSelector de arriba (443/8443).
+    # - to:
+    #     - ipBlock: { cidr: <CIDR de guardian>/32 }
+    #   ports:
+    #     - { port: 443, protocol: TCP }

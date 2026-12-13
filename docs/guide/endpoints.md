@@ -1,9 +1,11 @@
 # Endpoints de konnectere-admin-bff
 
 Referencia de **todos** los endpoints HTTP, extraída de los controllers (`src/identity/identity.controllers.ts`,
-`src/audit/audit.controller.ts`, `src/settings/settings.controller.ts`, `src/system/system.controller.ts`,
+`src/audit/audit.controller.ts`, `src/audit/audit-center.controller.ts`, `src/settings/settings.controller.ts`, `src/system/system.controller.ts`,
 `src/health/health.controller.ts`). Total: **36 endpoints**: 24 de identidad (usuarios, roles, permisos y capacidades),
-3 de auditoría (2 de usuario y 1 M2M), 6 de settings (5 de usuario y 1 M2M), 1 de sistema y 2 de health.
+3 de auditoría (2 de usuario y 1 M2M), 6 de settings (5 de usuario y 1 M2M), 1 de sistema y 2 de health. Los
+endpoints 37 a 49 son el ecosistema de auditoría (eventos, datos y logs; ver la sección "Auditoría: eventos, datos y
+logs"): 37 a 46 de usuario, 47 y 48 M2M y 49 interno de `bff-kit`.
 
 ## Convenciones comunes
 
@@ -21,7 +23,7 @@ Referencia de **todos** los endpoints HTTP, extraída de los controllers (`src/i
 | Paginación | Cursor opaco (`nextCursor`). En identidad el cursor lo emite el adaptador (auth-bff o Keycloak); en auditoría y settings es un UUIDv7.                                                                                                                                                                                       |
 
 Permisos usados en este BFF (`modulo:recurso.accion`): `admin:users.read|write`, `admin:roles.read|write`,
-`admin:permissions.read|write`, `admin:audit.read`, `admin:settings.read|write`, `admin:system.read`.
+`admin:permissions.read|write`, `admin:audit.read`, `admin:audit.verify`, `admin:data-audit.read`, `admin:settings.read|write`, `admin:system.read`.
 
 > Ejemplos con valores ficticios (`example.test`, UUID de ejemplo). `<SID>`, `<CSRF>` y `<API_KEY>` son placeholders.
 
@@ -61,7 +63,9 @@ export API_KEY='<API_KEY>'  # clave M2M de este consumidor (su hash va en SERVIC
 23. [PATCH /permissions/:id](#23-patch-apiadminv1permissionsid)
 24. [DELETE /permissions/:id](#24-delete-apiadminv1permissionsid)
 
-**Auditoría** 25. [GET /audit-events](#25-get-apiadminv1audit-events) 26. [GET /audit-events/export.csv](#26-get-apiadminv1audit-eventsexportcsv) 27. [POST /internal/audit-events (M2M)](#27-post-apiadminv1internalaudit-events-m2m)
+**Auditoría (anteriores; 25 y 26 deprecados)** 25. [GET /audit-events](#25-get-apiadminv1audit-events) 26. [GET /audit-events/export.csv](#26-get-apiadminv1audit-eventsexportcsv) 27. [POST /internal/audit-events (M2M)](#27-post-apiadminv1internalaudit-events-m2m)
+
+**Auditoría: ecosistema** 37. GET /audit/sources 38. GET /audit/events 39. GET /audit/events/:source/:id 40. GET /audit/events/export 41. GET /audit/data-changes 42. GET /audit/records/:source/:table/:recordId/history 43. GET /audit/records/.../compare 44. GET /audit/traces/:traceId 45. POST /audit/verify 46. GET /audit/config 47. POST /internal/audit-events (lote) 48. POST /internal/data-changes 49. /internal/data-audit/\*
 
 **Settings** 28. [GET /settings](#28-get-apiadminv1settings) 29. [GET /settings/:key](#29-get-apiadminv1settingskey) 30. [PUT /settings/:key](#30-put-apiadminv1settingskey) 31. [DELETE /settings/:key](#31-delete-apiadminv1settingskey) 32. [GET /settings/:key/history](#32-get-apiadminv1settingskeyhistory) 33. [GET /internal/settings (M2M)](#33-get-apiadminv1internalsettings-m2m)
 
@@ -574,7 +578,9 @@ HTTP/1.1 204 No Content
 
 ## Auditoría
 
-### 25. GET /api/admin/v1/audit-events
+### 25. GET /api/admin/v1/audit-events (deprecado)
+
+> Deprecado: usar `GET /audit/events` (endpoint 38). Se mantiene hasta la próxima major.
 
 - **Permiso:** `admin:audit.read`.
 
@@ -636,7 +642,9 @@ id,occurredAt,actorUserId,actorProvider,action,resourceType,resourceId,module,ou
 0195f900-0000-7000-8000-0000000000d2,2026-12-12T14:25:00.000Z,0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d,local,crm.contact.delete,contact,0195f910-0000-7000-8000-0000000000e1,crm,success,req-77aa10bc,crm-bff,
 ```
 
-### 27. POST /api/admin/v1/internal/audit-events (M2M)
+### 27. POST /api/admin/v1/internal/audit-events (M2M, un evento)
+
+> También acepta el lote `{ source, events }` (endpoint 47). Los eventos de este formato entran en la cadena hash con el código derivado de `action` (`contacts.delete` → `CONTACTS_DELETE`).
 
 - **Auth:** `X-Api-Key` (`ServiceAuthGuard`). Sin sesión, sin CSRF, sin rate limit.
 - **Headers:** `X-Api-Key` (obligatorio); `Idempotency-Key` (obligatorio, 8–128, `[A-Za-z0-9._:-]`).
@@ -667,6 +675,277 @@ curl -s -X POST "$ADMIN/internal/audit-events" \
 ```json
 { "id": "0195f900-0000-7000-8000-0000000000d3", "duplicate": false }
 ```
+
+---
+
+## Auditoría: eventos, datos y logs (ecosistema)
+
+Contrato HTTP completo para la UI de auditoría y el ingest M2M del resto de los BFF. Modelo en tres capas: **eventos**
+(qué pasó), **cambios de datos** (antes/después por registro) y **logs** (correlación por `traceId`). Las fuentes son
+`konnectere` (este BFF), cada BFF que relaya (`crm-bff`, `auth-bff`, ...) y, opcionalmente, `guardian`
+([guardian](https://github.com/josepanz/guardian), ver [guardian.md](./guardian.md)).
+
+Convenciones de esta sección:
+
+- **Permisos nuevos:** `admin:audit.read` (ya existía), `admin:audit.verify` y `admin:data-audit.read`. Las dos últimas
+  **no** están en el seed de auth-bff todavía (es otra fase): hasta entonces sólo `platform:admin` las satisface.
+- **Idioma:** `lang=es|en` en todos los GET que devuelven eventos; por defecto `Accept-Language`, si no `es`. `name` y
+  `description` salen del catálogo de códigos en el servidor (nunca texto libre).
+- **Paginación:** `{ items, nextCursor|null }`, con `limit` 1–100 (50 por defecto).
+- **Campos (`FieldDiff`):** `kind` es `added` (sin `before`), `removed` (sin `after`), `changed` o `redacted`
+  (nunca lleva `before` ni `after`). Un `null` presente es un valor real. `insert` informa todos los campos como
+  `added`; `delete`, todos como `removed`. `version` es la versión resultante (el insert es 1).
+- **Fuente desconocida o `disabled`:** 404. **Fuente externa caída:** 503 `application/problem+json` con
+  `type` `https://konnectere.dev/problems/audit-source-unavailable`. Una fuente interna `down` (BFF que no responde
+  al verify) no impide leer su copia local.
+- **Sin `source`**, los listados abarcan las fuentes internas; para guardian se pide `source=guardian`.
+
+### 37. GET /api/admin/v1/audit/sources
+
+- **Permiso:** `admin:audit.read`.
+- **Respuesta:** `200` arreglo de `{ id, kind: 'internal'|'external', status: 'up'|'down'|'disabled', lastSeenAt?, capabilities }`.
+  `capabilities` (`events`, `data`, `verify`) es exacta: cada fuente declara sólo lo que tiene. `konnectere`:
+  `events` y `verify` (más `data` si ya tiene cambios de datos propios); un BFF: `events` si envió eventos, `data` si
+  envió cambios o está en `AUDIT_DATA_SOURCES`, `verify` sólo si está en `AUDIT_DATA_SOURCES`; `guardian`: las tres, o
+  `disabled` con `[]` si no está configurado. Los BFF se descubren por ingest.
+
+```bash
+curl -s "$ADMIN/audit/sources" -b "knx_sid=$SID"
+```
+
+```json
+[
+  {
+    "id": "konnectere",
+    "kind": "internal",
+    "status": "up",
+    "lastSeenAt": "2026-12-13T10:00:00.000Z",
+    "capabilities": ["events", "data", "verify"]
+  },
+  {
+    "id": "crm-bff",
+    "kind": "internal",
+    "status": "up",
+    "lastSeenAt": "2026-12-13T10:01:10.000Z",
+    "capabilities": ["events", "data", "verify"]
+  },
+  { "id": "guardian", "kind": "external", "status": "disabled", "capabilities": [] }
+]
+```
+
+### 38. GET /api/admin/v1/audit/events
+
+- **Permiso:** `admin:audit.read`.
+
+| Query                        | Tipo   | Validación                                                             |
+| ---------------------------- | ------ | ---------------------------------------------------------------------- |
+| `source`                     | string | Fuente (`konnectere`, `crm-bff`, `guardian`...). Sin él, las internas. |
+| `code`                       | string | Código `^[A-Z][A-Z0-9_]{0,63}$`.                                       |
+| `module`, `actor`            | string | `actor` es el id (`42`), no `user:42`.                                 |
+| `outcome`                    | enum   | `success` \| `failure` \| `denied`.                                    |
+| `resourceType`, `resourceId` | string | Coincidencia exacta.                                                   |
+| `traceId`                    | string | Traza (`X-Request-Id`).                                                |
+| `from`, `to`                 | fecha  | ISO 8601.                                                              |
+| `q`                          | string | Texto libre sobre código, acción, recurso y actor (≤ 100).             |
+| `lang`, `cursor`, `limit`    |        | `es` \| `en`; cursor opaco; 1–100.                                     |
+
+- **Respuesta:** `200 { items, nextCursor }`. Item: `id`, `source`, `seq`, `at`, `code`, `name`, `description`,
+  `outcome`, `actor { id, provider?, display? }`, `module`, `resource { type, id? }`, `traceId?`, `ip?` (enmascarada),
+  `userAgent?` (resumido), `detail?` (redactado), `hash?`, `dataChangesCount` (cambios de datos de su traza; `0` si la
+  sesión no tiene `admin:data-audit.read`).
+- Los eventos anteriores al ecosistema no tienen `seq` (`0`), `hash` ni código propio: se deriva de la acción
+  (`users.disable` → `USERS_DISABLE`).
+- Con `source=guardian`, los filtros `resourceType` y `q` se aplican sobre la página que devuelve guardian (mejor
+  esfuerzo) y el cursor es el `seq` (`before`).
+
+```bash
+curl -s "$ADMIN/audit/events?code=LOGIN_FAILED&source=auth-bff&lang=en&limit=1" -b "knx_sid=$SID"
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "0195f900-0000-7000-8000-0000000000d1",
+      "source": "auth-bff",
+      "seq": 412,
+      "at": "2026-12-13T09:12:44.000Z",
+      "code": "LOGIN_FAILED",
+      "name": "Failed sign-in",
+      "description": "Wrong credentials or unavailable account (bad_password).",
+      "outcome": "failure",
+      "actor": { "id": "42", "provider": "user" },
+      "module": "auth",
+      "resource": { "type": "POST /api/auth/v1/login" },
+      "traceId": "7d3c5b1e9a2f4c60",
+      "ip": "203.0.113.x",
+      "userAgent": "Chrome / Windows",
+      "detail": { "reason": "bad_password" },
+      "hash": "9f2c...",
+      "dataChangesCount": 0
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+### 39. GET /api/admin/v1/audit/events/:source/:id
+
+- **Permiso:** `admin:audit.read`. Acepta `lang`.
+- **Respuesta:** el item de la sección anterior más `dataChanges: DataChange[]` de su traza (sólo con
+  `admin:data-audit.read`; si no, `[]`) y `dataChangesTruncated` (tope de 200). `404` si el evento no existe o no es de
+  esa fuente. En guardian el `id` es el `seq`; sus cambios de datos llegan sin valores (`fields` con `kind: 'redacted'`).
+
+### 40. GET /api/admin/v1/audit/events/export
+
+- **Permiso:** `admin:audit.read`. **Auditoría:** `audit.export` (`AUDIT_EXPORTED`).
+- **Query:** los filtros del listado (sin `limit` ni `cursor`).
+- **Respuesta:** `text/csv; charset=utf-8` con BOM, separador `,`, columnas
+  `at,source,code,name,outcome,actor,module,resourceType,resourceId,traceId,ip` (`name` según `lang`; `actor` como
+  `provider:id`). Máximo `AUDIT_CSV_MAX_ROWS` (10 000); si hay más, cabecera `X-Truncated: true`. Las celdas que
+  empiezan con `= + - @` se prefijan con `'`.
+
+### 41. GET /api/admin/v1/audit/data-changes
+
+- **Permiso:** `admin:data-audit.read`.
+- **Query:** `source`, `module`, `table`, `recordId`, `actor` (`user:42`), `operation` (`insert|update|delete`),
+  `traceId`, `from`, `to`, `cursor`, `limit`.
+- **Respuesta:** `200 { items, nextCursor }`, más recientes primero. Item: `id`, `source`, `module`, `table`,
+  `recordId`, `operation`, `version`, `at`, `actor`, `reason?`, `traceId?`, `changedColumns`, `fields`, `checksum?`.
+
+```json
+{
+  "id": "0195f910-0000-7000-8000-0000000000e1",
+  "source": "crm-bff",
+  "module": "crm",
+  "table": "contact",
+  "recordId": "c1",
+  "operation": "update",
+  "version": 2,
+  "at": "2026-12-13T09:15:00.000Z",
+  "actor": "user:42",
+  "reason": "corrección de nombre",
+  "traceId": "7d3c5b1e9a2f4c60",
+  "changedColumns": ["name", "secret_hash"],
+  "fields": [
+    { "field": "name", "kind": "changed", "before": "Ana", "after": "Anita" },
+    { "field": "secret_hash", "kind": "redacted" }
+  ]
+}
+```
+
+### 42. GET /api/admin/v1/audit/records/:source/:table/:recordId/history
+
+- **Permiso:** `admin:data-audit.read`. **Query:** `cursor`, `limit`.
+- **Respuesta:** `{ record, summary, items, nextCursor }`. `items`: versiones, la más reciente primero.
+  `record`: `source`, `module`, `table`, `recordId`, `currentVersion`, `createdAt`, `createdBy`, `lastChangedAt`,
+  `lastChangedBy`, `deleted`. `summary` abarca **todo el registro** y se envía en todas las páginas: `changes`,
+  `fieldsTouched`, `additions` (valores agregados: campos `added` o `changed`), `deletions` (valores quitados:
+  `removed` o `changed`) y `contributors [{ actor, count }]`. `404` si el registro no tiene historial. El historial
+  carga hasta `AUDIT_RECORD_HISTORY_MAX` versiones (las más recientes).
+
+### 43. GET /api/admin/v1/audit/records/:source/:table/:recordId/compare?from=&to=
+
+- **Permiso:** `admin:data-audit.read`. `from` y `to` son **versiones** enteras.
+- **Respuesta:** `{ from, to, fields: FieldDiff[] }` con el estado **reconstruido** desde el log en cada versión.
+  `from == to` → `fields: []`; `from > to` → **400**; una versión que no existe → **404**. Una columna redactada
+  que cambió entre ambas sale como `redacted`.
+
+```bash
+curl -s "$ADMIN/audit/records/crm-bff/contact/c1/compare?from=1&to=3" -b "knx_sid=$SID"
+```
+
+### 44. GET /api/admin/v1/audit/traces/:traceId
+
+- **Permiso:** `admin:audit.read` (los `dataChanges` sólo con `admin:data-audit.read`). Acepta `lang`.
+- **Respuesta:** `{ traceId, events, dataChanges, logsUrl? }`. Eventos de las fuentes internas y, si guardian está
+  activo y responde, los suyos; todo ordenado por fecha ascendente (tope 200). `logsUrl` sólo si hay
+  `LOGS_URL_TEMPLATE`.
+
+### 45. POST /api/admin/v1/audit/verify
+
+- **Permiso:** `admin:audit.verify` + CSRF. **Auditoría:** `audit.verify` (`AUDIT_VERIFIED`).
+- **Body:** `{ source?: string, scope: 'events' | 'data' | 'all' }`.
+- **Respuesta:** `200` arreglo `[{ source, scope, ok, checked, brokenAt?: { seq, code }, verifiedAt, error? }]`.
+  - `konnectere`, `events`: recorre la cadena hash de `audit_event` (`seq` correlativo, `prev_hash`, `hash`).
+    Códigos: `HASH_MISMATCH`, `PREV_HASH_MISMATCH`, `SEQ_GAP`. La retención puede haber purgado el prefijo: la primera
+    fila presente es el ancla.
+  - BFF con `verify`: `scope: 'data'`, delega en su `POST /internal/data-audit/verify` con la clave de
+    `AUDIT_DATA_SOURCES_API_KEYS`.
+  - `guardian`: `events` (`.../audit/verify`) y `data` (`.../platform/data-audit/verify`). Si guardian no informa el
+    `seq` roto, `brokenAt.seq` es `0`.
+  - Sin `source`: una entrada por fuente activa y ámbito soportado; las caídas salen con `ok: false` y
+    `error: 'unavailable'`; las que no tienen `verify` se omiten.
+
+```json
+[
+  {
+    "source": "konnectere",
+    "scope": "events",
+    "ok": true,
+    "checked": 1204,
+    "verifiedAt": "2026-12-13T10:05:00.000Z"
+  },
+  {
+    "source": "crm-bff",
+    "scope": "data",
+    "ok": false,
+    "checked": 88,
+    "brokenAt": { "seq": 51, "code": "ROW_HASH_MISMATCH" },
+    "verifiedAt": "2026-12-13T10:05:01.000Z"
+  },
+  {
+    "source": "guardian",
+    "scope": "events",
+    "ok": false,
+    "checked": 0,
+    "verifiedAt": "2026-12-13T10:05:01.000Z",
+    "error": "unavailable"
+  }
+]
+```
+
+### 46. GET /api/admin/v1/audit/config
+
+- **Permiso:** `admin:audit.read`. **Respuesta:** `{ logsUrlTemplate?, guardian: { enabled, url? } }`. La UI oculta
+  el enlace a logs y los filtros de guardian si no están configurados.
+
+### 47. POST /api/admin/v1/internal/audit-events (M2M, lote)
+
+Ampliación del endpoint 27 (el formato de un solo evento con `Idempotency-Key` sigue vigente, sin cambios).
+
+- **Body:** `{ source, events: AuditEventInput[] }` (1–500). `source` debe coincidir con el id del servicio que
+  se autentica con su `X-Api-Key` (si no, **403**) y no puede ser `konnectere`, `guardian` ni `admin-bff` (**400**).
+  Evento: `eventId` (UUID de origen), `code`, `outcome` (`success|failure|denied`), `actor` (`user:<id>`,
+  `service:<id>` o `system:<nombre>`), `resource?`, `module?`, `traceId?`, `ip?`, `userAgent?`, `detail?`
+  (≤ 8 KB, claves sensibles redactadas), `occurredAt`.
+- **Idempotencia:** `source + eventId`. **Respuesta:** `200 { received, inserted, duplicates }`. Los eventos entran en
+  la cadena hash en el orden recibido.
+
+```bash
+curl -s -X POST "$ADMIN/internal/audit-events" -H "X-Api-Key: $API_KEY" -H 'Content-Type: application/json' \
+  -d '{"source":"crm-bff","events":[{"eventId":"0195f900-aaaa-7000-8000-000000000001","code":"PERMISSION_DENIED","outcome":"denied","actor":"user:42","resource":"GET /api/crm/v1/contacts","traceId":"7d3c5b1e9a2f4c60","occurredAt":"2026-12-13T09:12:44.000Z"}]}'
+```
+
+### 48. POST /api/admin/v1/internal/data-changes (M2M)
+
+- **Body:** `{ source, module?, changes: DataChange[] }` (1–500): el lote que empuja el relay de `bff-kit` desde su
+  `data_audit_log` (`seq`, `table`, `recordId`, `operation` `I|U|D`, `audVersion`, `changedColumns`, `oldData`,
+  `newData`, `checksum`, firmas, `actor`, `reason`, `traceId`, `ip`, `userAgent`, `origin`, `at`, `prevRowHash`,
+  `rowHash`). `module` por cambio o del lote; si falta, se deduce del `source` (`crm-bff` → `crm`).
+- **Idempotencia:** `source + seq` (los duplicados se cuentan, no se reinsertan). **Respuesta:** `200 { received, inserted, duplicates }`.
+- Defensa en profundidad: aunque el origen ya redacta, las columnas con nombre de secreto (`password*`, `*secret*`,
+  `*token*`, `*_hash`, `*_encrypted`...) se quitan del antes/después y se informan como `redacted`.
+- El tamaño máximo del cuerpo JSON es `INGEST_MAX_BODY_KB` (2048 KB por defecto).
+
+### 49. Endpoints internos de auditoría de datos de este BFF
+
+`DataAuditModule` de bff-kit monta `GET /internal/data-audit`, `GET /internal/data-audit/records/:table/:id/history` y
+`POST /internal/data-audit/verify` (M2M, `X-Api-Key`) sobre las tablas propias auditadas (hoy `setting`). Sus cambios
+se copian a `data_change` con `source: 'konnectere'` por el relay interno (sin HTTP).
+
+> **Deprecado:** `GET /audit-events` y `GET /audit-events/export.csv` (endpoints 25 y 26) se mantienen sin cambios
+> para la versión anterior de admin-web hasta la próxima major. Usar `GET /audit/events` y `GET /audit/events/export`.
 
 ---
 

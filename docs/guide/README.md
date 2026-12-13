@@ -13,6 +13,7 @@ Base de la API: `/api/admin/v1`. Puerto local: `3002`.
 | [configuracion.md](./configuracion.md)     | Cada variable de entorno, adaptadores de identidad (`konnectere-auth` y `keycloak`), M2M, sistema y auditoría.                                     |
 | [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración M2M para auditoría y alta de un endpoint.                     |
 | [diagramas.md](./diagramas.md)             | Mutación con sesión, CSRF, permiso y auditoría; M2M entrante de auditoría; adaptadores de identidad; ER de auditoría y settings.                   |
+| [guardian.md](./guardian.md)               | Integración opcional con guardian como fuente de auditoría: permisos, variables, mapeo, circuito y troubleshooting.                                |
 | [troubleshooting.md](./troubleshooting.md) | Errores reales de arranque, API, auditoría, base, sistema y Keycloak, más inconsistencias detectadas.                                              |
 
 ## Lectura rápida
@@ -20,6 +21,7 @@ Base de la API: `/api/admin/v1`. Puerto local: `3002`.
 - Este BFF **no emite sesiones**: valida `knx_sid` del mismo store que `konnectere-auth-bff`.
 - Escrituras: cookie `knx_sid` + header `X-CSRF-Token` + permiso `admin:*` (o `platform:admin`).
 - Otro servicio que reporte auditoría: `POST /internal/audit-events` con `X-Api-Key` e `Idempotency-Key`.
+- Auditoría del ecosistema: `GET /audit/*` (`admin:audit.read|verify`, `admin:data-audit.read`); los BFF envían eventos y cambios de datos a `POST /internal/audit-events` y `/internal/data-changes`; guardian se suma con `AUDIT_EXTERNAL_SOURCES=guardian`.
 - Identidad: `IDENTITY_ADMIN_ADAPTER=konnectere-auth` (default) o `keycloak`.
 
 ## Fuentes

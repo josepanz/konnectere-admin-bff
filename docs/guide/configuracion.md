@@ -107,6 +107,76 @@ Formato inválido: `SYSTEM_MODULES debe tener el formato id=url[,id=url]`.
 | `AUDIT_PURGE_INTERVAL_MINUTES` | int 0–10080 | `360`    | no   | Cada cuántos minutos se purgan los eventos de auditoría anteriores a `audit.retentionDays` (0 = desactivada). Requiere la migración `20261213000000`. | `AUDIT_PURGE_INTERVAL_MINUTES=360` |
 | `AUDIT_EXPORT_MAX_ROWS`        | int > 0     | `100000` | no   | Tope de filas del export CSV (`GET /audit-events/export.csv`).                                                                                        | `AUDIT_EXPORT_MAX_ROWS=100000`     |
 
+## 8b. Ecosistema de auditoría (eventos, datos y logs)
+
+Todo es opcional: **sin ninguna de estas variables** rige la auditoría propia de konnectere (eventos propios con
+cadena hash) y todo funciona igual. Cada pieza se activa por configuración y su ausencia no rompe nada.
+
+### Ingest y consulta
+
+| Variable                   | Tipo                | Default | Descripción                                                                                                                                            |
+| -------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INGEST_MAX_BODY_KB`       | int 100–20480       | `2048`  | Tamaño máximo del cuerpo JSON. Los lotes del relay de cambios de datos superan el default de Express (100 KB).                                         |
+| `AUDIT_CSV_MAX_ROWS`       | int 1–100000        | `10000` | Tope del CSV `GET /audit/events/export` (con `X-Truncated: true` si corta).                                                                            |
+| `AUDIT_RECORD_HISTORY_MAX` | int 10–50000        | `5000`  | Versiones que se cargan para el historial y la comparación de un registro (se conservan las más recientes).                                            |
+| `LOGS_URL_TEMPLATE`        | URL con `{traceId}` | vacío   | Enlace a logs (Grafana/Loki/Kibana). Vacío = sin enlace. Sin `{traceId}` se ignora con un aviso. Ej.: `https://logs.example.test/explore?q={traceId}`. |
+
+### BFF que relayan datos (fuentes internas)
+
+Los BFF se **descubren solos** por su ingest. Para poder **verificar** la cadena en el origen hay que configurarlos:
+
+| Variable                       | Tipo              | Default | Descripción                                                                                                                                                         |
+| ------------------------------ | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUDIT_DATA_SOURCES`           | `id=url[,id=url]` | vacío   | URL base interna de `/internal/data-audit` de cada BFF. `id` = su `AUDIT_SOURCE_ID` (`crm-bff`). Ej.: `crm-bff=http://crm-bff:3003/api/crm/v1/internal/data-audit`. |
+| `AUDIT_DATA_SOURCES_API_KEYS`  | `id:key[,id:key]` | vacío   | Clave M2M (en claro) con la que admin-bff llama a esos BFF. Es un secreto: va en el Secret.                                                                         |
+| `AUDIT_DATA_SOURCE_TIMEOUT_MS` | int 100–60000     | `5000`  | Timeout del verify y del sondeo de estado.                                                                                                                          |
+
+Del lado de cada BFF (variables de `bff-kit`, no de admin-bff): `DATA_AUDIT_ENABLED`, `AUDIT_SOURCE_ID`,
+`DATA_AUDIT_RELAY_ENABLED`, `DATA_AUDIT_RELAY_URL=http://admin-bff:3002/api/admin/v1/internal/data-changes`,
+`DATA_AUDIT_RELAY_API_KEY`, `AUDIT_EVENTS_ENABLED`, `AUDIT_EVENTS_INGEST_URL=http://admin-bff:3002/api/admin/v1/internal/audit-events`,
+`AUDIT_EVENTS_API_KEY`. El `AUDIT_SOURCE_ID` debe coincidir con el id del servicio en `SERVICE_API_KEYS` de admin-bff.
+
+### Auditoría de las tablas propias de admin-bff
+
+| Variable                                                      | Tipo    | Default                    | Descripción                                                                                                                                            |
+| ------------------------------------------------------------- | ------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATA_AUDIT_ENABLED`                                          | bool    | `true` fuera de producción | **En producción hay que activarla explícitamente** (`true`). Activa el contexto por request, los endpoints `/internal/data-audit/*` y el relay propio. |
+| `AUDIT_SOURCE_ID`                                             | string  | `konnectere`               | Id de este BFF como fuente de datos.                                                                                                                   |
+| `DATA_AUDIT_ANCHOR_INTERVAL_MS`                               | int ≥ 0 | `3600000` (1 h)            | Cada cuánto se ancla la cadena (`DataAuditService.anchor()`). `0` lo desactiva.                                                                        |
+| `DATA_AUDIT_RELAY_INTERVAL_MS`, `DATA_AUDIT_RELAY_BATCH_SIZE` | int     | `5000`, `200`              | Cadencia y tamaño de lote del relay propio (de bff-kit).                                                                                               |
+
+El relay y el destino de eventos de admin-bff son **internos** (misma base): copian `data_audit_log` a `data_change` y
+escriben los eventos de `bff-kit` (p. ej. `PERMISSION_DENIED`) directo en la cadena. `DATA_AUDIT_RELAY_URL` y
+`AUDIT_EVENTS_*` se ignoran en este BFF. La migración `20261214000100_data_audit` se generó con
+`knx-audit migration --tables setting` y los campos de `knx-audit fields` están en `Setting` de `schema.prisma`. Para
+auditar otra tabla propia: `knx-audit migration --tables setting,otra --no-base` + los campos en su modelo.
+
+### guardian (fuente externa opcional)
+
+| Variable                       | Tipo             | Default | Descripción                                                                                           |
+| ------------------------------ | ---------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `AUDIT_EXTERNAL_SOURCES`       | lista            | vacío   | `guardian` para sumarlo. Vacío = sin guardian (default). Un valor desconocido se ignora con un aviso. |
+| `GUARDIAN_ISSUER`              | URL              | —       | Base de guardian (sin `/` final), p. ej. `https://auth.example.test`.                                 |
+| `GUARDIAN_TENANT_ID`           | string           | —       | Tenant cuyo `audit` y `data-audit` se leen.                                                           |
+| `GUARDIAN_CLIENT_ID`           | string           | —       | Client credentials de guardian.                                                                       |
+| `GUARDIAN_CLIENT_SECRET`       | string (secreto) | —       | Va en el Secret.                                                                                      |
+| `GUARDIAN_SCOPE`               | string           | vacío   | Scope(s) opcionales del token (separados por espacio).                                                |
+| `GUARDIAN_TIMEOUT_MS`          | int 100–60000    | `5000`  | Timeout por llamada (token incluido).                                                                 |
+| `GUARDIAN_BREAKER_FAILURES`    | int 1–100        | `3`     | Fallos consecutivos que abren el circuito.                                                            |
+| `GUARDIAN_BREAKER_COOLDOWN_MS` | int 1000–3600000 | `30000` | Cuánto permanece abierto antes de reintentar. Con el circuito abierto no se llama a guardian.         |
+
+Si `AUDIT_EXTERNAL_SOURCES=guardian` pero falta alguna de `GUARDIAN_ISSUER`, `GUARDIAN_TENANT_ID`,
+`GUARDIAN_CLIENT_ID` o `GUARDIAN_CLIENT_SECRET`, guardian queda **desactivado** (`disabled`) y se loguea un aviso al
+arrancar. Un valor en blanco (`VAR=`) equivale a no definido.
+
+### Permisos nuevos (documentación; el seed de auth-bff se actualiza en otra fase)
+
+| Permiso                 | Qué permite                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `admin:audit.read`      | Fuentes, eventos, detalle, trazas, export y config (ya existía).                                 |
+| `admin:audit.verify`    | `POST /audit/verify`.                                                                            |
+| `admin:data-audit.read` | Cambios de datos, historial y comparación de registros, y los `dataChanges` de eventos y trazas. |
+
 ## 9. Ejemplo de entorno de desarrollo (sin credenciales reales)
 
 ```env

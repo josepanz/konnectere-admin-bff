@@ -29,6 +29,7 @@
     "test:integration": "vitest run --project integration --maxWorkers=2",
     "test:e2e": "vitest run --project e2e --maxWorkers=2",
     "verify:forbidden": "node scripts/check-forbidden.mjs",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:forbidden",
     "release:dry": "semantic-release --dry-run --no-ci",
     "prepare": "husky"
   },
