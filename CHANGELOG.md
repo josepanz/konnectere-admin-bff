@@ -1,3 +1,15 @@
+## [1.4.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0...v1.4.1) (2026-12-18)
+
+### Bug Fixes
+
+* **docker:** invalidar a diario la capa apk upgrade con OS_PATCH_EPOCH ([5d241eb](https://github.com/josepanz/konnectere-admin-bff/commit/5d241eb8c0591c5ad4890b9f5309d5c25a790e7f))
+
+## [1.4.1-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0...v1.4.1-next.1) (2026-12-18)
+
+### Bug Fixes
+
+* **docker:** invalidar a diario la capa apk upgrade con OS_PATCH_EPOCH ([5d241eb](https://github.com/josepanz/konnectere-admin-bff/commit/5d241eb8c0591c5ad4890b9f5309d5c25a790e7f))
+
 ## [1.4.1-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0...v1.4.1-beta.1) (2026-12-18)
 
 ### Bug Fixes
