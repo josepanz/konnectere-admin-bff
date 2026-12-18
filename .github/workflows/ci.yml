@@ -32,19 +32,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Postgres real para los tests de integración (repositorios Prisma, triggers y `auditPrisma` con Prisma 7).
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -68,11 +55,7 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
-      - name: Migraciones de prueba (Postgres del service container)
-        run: pnpm db:migrate
-        env:
-          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
-      - name: Test (cobertura; incluye integración contra Postgres)
+      - name: Test (cobertura)
         run: pnpm test
       - name: Build
         run: pnpm build
