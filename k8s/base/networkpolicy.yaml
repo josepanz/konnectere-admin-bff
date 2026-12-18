@@ -1,3 +1,4 @@
+# konnectere:keep - reglas de egress propias de admin-bff (relay de auditoría y guardian) que la plantilla no contempla.
 # Ingress desde el ingress controller y desde pods del ecosistema (part-of: konnectere);
 # egress a DNS, Redis/Postgres/Keycloak, HTTPS y a pods del ecosistema.
 apiVersion: networking.k8s.io/v1
