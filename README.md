@@ -116,6 +116,23 @@ OK; crear rol y `PUT /roles/:id/permissions` con permisos nuevos: 502 por `manag
 `admin:users.read|write`, `admin:roles.read|write`, `admin:permissions.read|write`, `admin:audit.read`,
 `admin:settings.read|write`, `admin:system.read`.
 
+## Observabilidad (OpenTelemetry, opcional)
+
+`TelemetryModule` de bff-kit está conectado en `AppModule` y **apagado por defecto**: sin `OTEL_ENABLED=true` no se carga
+ningún paquete de OpenTelemetry. La configuración se lee del `env` de la app (el que recibe `createApp`), así cada BFF
+alojado en un mismo proceso decide por su cuenta; el SDK es uno por proceso.
+
+- Encender: `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT` (OTLP/HTTP, default `http://localhost:4318`) y, para
+  instrumentar módulos ESM, `NODE_OPTIONS="--import @konnectere/bff-kit/telemetry/register"`. Variables comentadas en
+  [`.env.template`](./.env.template). `OTEL_SERVICE_NAME` por defecto: `admin-bff`.
+- Paquetes: `@opentelemetry/*` y `@prisma/instrumentation` son `optionalDependencies` (se instalan con `pnpm install`).
+  La imagen Docker no las incluye salvo `--build-arg WITH_OTEL=true`.
+- Logs: cada línea de pino lleva `traceId`/`spanId` dentro de un request trazado, y `X-Request-Id` usa el traceId si el
+  cliente no mandó uno.
+
+Guía completa (variables, visor local con Jaeger, flujo de punta a punta):
+[konnectere-platform/docs/guide/observabilidad.md](https://github.com/josepanz/konnectere-platform/blob/develop/docs/guide/observabilidad.md).
+
 ## Correr con el compose del platform
 
 ```bash
