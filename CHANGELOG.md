@@ -1,3 +1,9 @@
+## [1.5.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.1...v1.5.0-beta.1) (2026-12-20)
+
+### Features
+
+* **app:** exponer createApp y AppModule para el modo de un solo proceso ([8c62cbe](https://github.com/josepanz/konnectere-admin-bff/commit/8c62cbeaaca1944d69c4dba7cf7034195180a24e))
+
 ## [1.4.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.0...v1.4.1) (2026-12-18)
 
 ### Bug Fixes
