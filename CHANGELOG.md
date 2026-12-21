@@ -1,3 +1,10 @@
+## [1.5.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.4.1...v1.5.0-next.1) (2026-12-21)
+
+### Features
+
+* **app:** exponer createApp y AppModule para el modo de un solo proceso ([8c62cbe](https://github.com/josepanz/konnectere-admin-bff/commit/8c62cbeaaca1944d69c4dba7cf7034195180a24e))
+* **observabilidad:** adoptar TelemetryModule opcional y traceId en los logs ([0dbfd03](https://github.com/josepanz/konnectere-admin-bff/commit/0dbfd038a4ce7e1fa9d44f37810d341daf5a67b6))
+
 ## [1.5.0-beta.2](https://github.com/josepanz/konnectere-admin-bff/compare/v1.5.0-beta.1...v1.5.0-beta.2) (2026-12-20)
 
 ### Features
