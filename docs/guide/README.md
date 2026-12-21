@@ -7,14 +7,15 @@ Base de la API: `/api/admin/v1`. Puerto local: `3002`.
 
 ## Índice
 
-| Documento                                  | Contenido                                                                                                                                          |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [endpoints.md](./endpoints.md)             | Los 36 endpoints (34 de negocio o M2M y 2 de health): autenticación, permisos, CSRF, auditoría, body y query, respuestas, errores y ejemplos curl. |
-| [configuracion.md](./configuracion.md)     | Cada variable de entorno, adaptadores de identidad (`konnectere-auth` y `keycloak`), M2M, sistema y auditoría.                                     |
-| [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración M2M para auditoría y alta de un endpoint.                     |
-| [diagramas.md](./diagramas.md)             | Mutación con sesión, CSRF, permiso y auditoría; M2M entrante de auditoría; adaptadores de identidad; ER de auditoría y settings.                   |
-| [guardian.md](./guardian.md)               | Integración opcional con guardian como fuente de auditoría: permisos, variables, mapeo, circuito y troubleshooting.                                |
-| [troubleshooting.md](./troubleshooting.md) | Errores reales de arranque, API, auditoría, base, sistema y Keycloak, más inconsistencias detectadas.                                              |
+| Documento                                  | Contenido                                                                                                                                                   |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [endpoints.md](./endpoints.md)             | Los 36 endpoints (34 de negocio o M2M y 2 de health): autenticación, permisos, CSRF, auditoría, body y query, respuestas, errores y ejemplos curl.          |
+| [configuracion.md](./configuracion.md)     | Cada variable de entorno, adaptadores de identidad (`konnectere-auth` y `keycloak`), M2M, sistema y auditoría.                                              |
+| [implementacion.md](./implementacion.md)   | Local (Docker y pnpm), migraciones (ADR 0013), despliegue con kustomize, integración M2M para auditoría y alta de un endpoint.                              |
+| [diagramas.md](./diagramas.md)             | Mutación con sesión, CSRF, permiso y auditoría; M2M entrante de auditoría; adaptadores de identidad; ER de auditoría y settings.                            |
+| [guardian.md](./guardian.md)               | Integración opcional con guardian como fuente de auditoría: permisos, variables, mapeo, circuito y troubleshooting.                                         |
+| [un-solo-proceso.md](./un-solo-proceso.md) | `createApp` / `AppModule` / `loadConfig` exportados (`./app`) para alojar este BFF junto a otros en un mismo proceso (free-tier), y riesgos de convivencia. |
+| [troubleshooting.md](./troubleshooting.md) | Errores reales de arranque, API, auditoría, base, sistema y Keycloak, más inconsistencias detectadas.                                                       |
 
 ## Lectura rápida
 

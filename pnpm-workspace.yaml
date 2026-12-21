@@ -3,6 +3,7 @@ allowBuilds:
   '@scarf/scarf': false
   '@swc/core': true
   prisma: true
+  protobufjs: false
 minimumReleaseAgeExclude:
   - '@josepanz/*'
   - eslint-scope@9.1.3
