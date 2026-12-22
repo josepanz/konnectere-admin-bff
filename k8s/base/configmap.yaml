@@ -10,6 +10,12 @@ data:
   TRUST_PROXY: 'true'
   SWAGGER_ENABLED: 'false'
   SESSION_STRATEGY: redis
+  # Cookies y CSRF: mismos valores que konnectere-auth-bff (prefijo y Secure definen los nombres que se leen).
+  COOKIE_PREFIX: knx
+  COOKIE_SECURE: 'true'
+  # Ajustar por ambiente: origen del shell (allowlist de origen en mutaciones con sesión).
+  APP_BASE_URL: https://app.example.test
+  CSRF_ALLOW_SAME_SITE: 'false'
   IDENTITY_ADMIN_ADAPTER: konnectere-auth
   # Debe terminar en /api/auth/v1/internal; la clave en claro (AUTH_SERVICE_API_KEY) va en el Secret.
   AUTH_INTERNAL_URL: http://konnectere-auth-bff/api/auth/v1/internal

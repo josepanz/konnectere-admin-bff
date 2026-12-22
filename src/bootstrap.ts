@@ -1,9 +1,10 @@
 import type { INestApplication, LoggerService } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { serviceVersionMiddleware } from '@konnectere/bff-kit';
+import { cookieNames, serviceVersionMiddleware } from '@konnectere/bff-kit';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
+import { SESSION_SECURITY_SCHEME } from './common/user-auth.js';
 import { APP_CONFIG, type AppConfig } from './config/app-config.js';
 
 export const GLOBAL_PREFIX = 'api/admin/v1';
@@ -33,10 +34,16 @@ export function configureApp(
   app.setGlobalPrefix(prefix);
   // CORS cerrado a propósito: el shell se sirve del mismo origen vía ingress (en dev, proxy de Vite).
   app.enableShutdownHooks();
-  if (config.swaggerEnabled) setupSwagger(app, version, prefix);
+  if (config.swaggerEnabled)
+    setupSwagger(app, version, prefix, cookieNames(config.cookies).session);
 }
 
-function setupSwagger(app: INestApplication, version: string, prefix: string): void {
+function setupSwagger(
+  app: INestApplication,
+  version: string,
+  prefix: string,
+  sessionCookie: string,
+): void {
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
@@ -45,7 +52,7 @@ function setupSwagger(app: INestApplication, version: string, prefix: string): v
         'BFF de administración: usuarios, roles, permisos, auditoría central y configuración',
       )
       .setVersion(version)
-      .addCookieAuth('knx_sid')
+      .addCookieAuth(sessionCookie, { type: 'apiKey' }, SESSION_SECURITY_SCHEME)
       .addApiKey({ type: 'apiKey', name: 'X-Api-Key', in: 'header' }, 'api-key')
       .build(),
   );

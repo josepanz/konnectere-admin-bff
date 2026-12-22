@@ -31,6 +31,10 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: postgresql://konnectere:dev-only-postgres-password@host.docker.internal:5432/konnectere_admin
       REDIS_URL: redis://host.docker.internal:6379
+      # Igual que auth-bff (http local): knx_sid / knx_csrf.
+      COOKIE_PREFIX: knx
+      COOKIE_SECURE: 'false'
+      APP_BASE_URL: http://localhost:5173
       IDENTITY_ADMIN_ADAPTER: konnectere-auth
       AUTH_INTERNAL_URL: http://host.docker.internal:3001/api/auth/v1/internal
       AUTH_SERVICE_API_KEY: dev-only-admin-bff-service-key
