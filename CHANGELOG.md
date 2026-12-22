@@ -1,3 +1,13 @@
+## [1.6.0](https://github.com/josepanz/konnectere-admin-bff/compare/v1.5.0...v1.6.0) (2026-12-22)
+
+### Features
+
+* **session:** cookies con prefijo configurable y validación de origen ([c3220a7](https://github.com/josepanz/konnectere-admin-bff/commit/c3220a758b7a83dc85a8e74e63b06c286226d8f7))
+
+### Bug Fixes
+
+* **deps:** mysql2 >=3.25.0 por GHSA-f763-mv98-7rv9 (transitiva de prisma) ([e467d02](https://github.com/josepanz/konnectere-admin-bff/commit/e467d022e0ee8e47ad6b37628d3e79c1d07651c4))
+
 ## [1.6.0-next.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.5.0...v1.6.0-next.1) (2026-12-22)
 
 ### Features
