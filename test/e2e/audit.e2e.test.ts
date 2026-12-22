@@ -16,6 +16,7 @@ import {
   InMemoryDataChangeRepository,
   InMemorySettingsRepository,
   loginAs,
+  ORIGIN,
 } from '../support/fakes.js';
 
 const B = '/api/admin/v1';
@@ -42,6 +43,7 @@ async function boot(extra: Record<string, string>, fetchImpl?: typeof fetch): Pr
           LOG_LEVEL: 'silent',
           DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
           REDIS_URL: 'redis://localhost:6379',
+          APP_BASE_URL: ORIGIN,
           SERVICE_API_KEYS: `crm-bff:${hashed('crm-bff')},auth-bff:${hashed('auth-bff')}`,
           AUTH_INTERNAL_URL: 'http://auth.test/api/auth/v1/internal',
           AUTH_SERVICE_API_KEY: 'upstream-key-123',
@@ -264,6 +266,7 @@ describe('auditoría: API pública', () => {
       .post(`${B}/audit/verify`)
       .set('Cookie', cookie)
       .set('X-CSRF-Token', csrf)
+      .set('Origin', ORIGIN)
       .send({ scope: 'all' })
       .expect(403);
     await get('/audit/events', ['platform:admin']).expect(200);
@@ -550,7 +553,12 @@ describe('auditoría: API pública', () => {
       .expect(200);
     const { cookie, csrf } = loginAs(h.redis, perms);
     const verify = (body: object) =>
-      http.post(`${B}/audit/verify`).set('Cookie', cookie).set('X-CSRF-Token', csrf).send(body);
+      http
+        .post(`${B}/audit/verify`)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrf)
+        .set('Origin', ORIGIN)
+        .send(body);
     const all = (await verify({ scope: 'all' }).expect(201)).body as {
       source: string;
       scope: string;

@@ -1,7 +1,7 @@
 /* eslint-disable complexity -- fakes en memoria que imitan la lógica de los repositorios */
 import { randomUUID } from 'node:crypto';
 import { ConflictException } from '@nestjs/common';
-import type { RedisWritable } from '@konnectere/bff-kit';
+import { cookieNames, type CookieNames, type RedisWritable } from '@konnectere/bff-kit';
 import {
   AuditRepository,
   type AuditEventInput,
@@ -42,11 +42,18 @@ export class FakeRedis implements RedisWritable {
 
 export const SERVICE_KEY = 'test-writer-key';
 
-/** Crea una sesión en el FakeRedis y devuelve las cookies a enviar. */
+/** Origen del shell en los tests (`APP_BASE_URL`): las mutaciones con sesión lo mandan como un navegador. */
+export const ORIGIN = 'http://localhost:5173';
+
+/**
+ * Crea una sesión en el FakeRedis y devuelve las cookies a enviar. Por defecto los nombres de la configuración por
+ * defecto (`knx_sid` y `__Host-knx_csrf`, `COOKIE_SECURE=true`).
+ */
 export function loginAs(
   redis: FakeRedis,
   permissions: string[],
   userId = 'user-admin-1',
+  names: CookieNames = cookieNames(),
 ): { cookie: string; csrf: string } {
   const sid = `sid-${randomUUID()}`;
   redis.data.set(
@@ -64,7 +71,10 @@ export function loginAs(
       tokens: { accessToken: '', accessTokenExpiresAt: 0 },
     }),
   );
-  return { cookie: `knx_sid=${sid}; knx_csrf=csrf-token-123`, csrf: 'csrf-token-123' };
+  return {
+    cookie: `${names.session}=${sid}; ${names.csrf}=csrf-token-123`,
+    csrf: 'csrf-token-123',
+  };
 }
 
 export class InMemoryAuditRepository extends AuditRepository {

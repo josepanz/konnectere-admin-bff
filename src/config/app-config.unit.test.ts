@@ -16,6 +16,34 @@ describe('loadConfig', () => {
     expect(c.swaggerEnabled).toBe(true);
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).swaggerEnabled).toBe(false);
   });
+  it('cookies y orígenes desde el env de la app (COOKIE_PREFIX, ALLOWED_ORIGINS, APP_BASE_URL)', () => {
+    const c = loadConfig(base);
+    expect(c.cookies).toEqual({ prefix: 'knx', secure: true });
+    expect(c.origins).toEqual({ allowedOrigins: [], allowSameSite: false });
+    const acme = loadConfig({
+      ...base,
+      COOKIE_PREFIX: 'acme',
+      COOKIE_SECURE: 'false',
+      COOKIE_DOMAIN: 'acme.test',
+      APP_BASE_URL: 'https://app.acme.test/shell/',
+      CSRF_ALLOW_SAME_SITE: 'true',
+    });
+    expect(acme.cookies).toEqual({ prefix: 'acme', secure: false, domain: 'acme.test' });
+    expect(acme.origins).toEqual({
+      allowedOrigins: ['https://app.acme.test'],
+      allowSameSite: true,
+    });
+    expect(
+      loadConfig({
+        ...base,
+        APP_BASE_URL: 'https://app.acme.test',
+        ALLOWED_ORIGINS: 'https://x.acme.test',
+      }).origins.allowedOrigins,
+    ).toEqual(['https://x.acme.test']);
+    expect(() => loadConfig({ ...base, COOKIE_PREFIX: 'Acme' })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...base, COOKIE_SECURE: 'quizas' })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...base, ALLOWED_ORIGINS: 'no-es-url' })).toThrow(ConfigError);
+  });
   it('AUTH_INTERNAL_URL exige el prefijo /api/auth/v1/internal', () => {
     for (const bad of ['http://auth', 'http://auth/api/auth/v1', 'http://auth/internal/']) {
       expect(() => loadConfig({ ...base, AUTH_INTERNAL_URL: bad })).toThrow(
