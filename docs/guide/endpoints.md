@@ -9,18 +9,18 @@ logs"): 37 a 46 de usuario, 47 y 48 M2M y 49 interno de `bff-kit`.
 
 ## Convenciones comunes
 
-| Tema       | Regla (según el código)                                                                                                                                                                                                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prefijo    | `/api/admin/v1` (`GLOBAL_PREFIX` en `src/bootstrap.ts`).                                                                                                                                                                                                                                                                     |
-| Errores    | `application/problem+json` (RFC 9457) vía `ProblemDetailsFilter`. Validación Zod: **400** con `errors`.                                                                                                                                                                                                                      |
-| Sesión     | Cookie `knx_sid` (httpOnly). Este BFF **no emite** la sesión: la lee del mismo store Redis (o de la cookie JWE con las mismas claves) que escribe `konnectere-auth-bff`.                                                                                                                                                     |
-| Permisos   | `@RequirePermissions(...)` del `PermissionsGuard` de bff-kit. Modo **any**: basta un permiso de la lista. `platform:admin` satisface cualquiera. Sin permiso: **403** `Permisos insuficientes`.                                                                                                                              |
-| CSRF       | Métodos no seguros (`POST`, `PUT`, `PATCH`, `DELETE`) exigen `X-CSRF-Token` igual a la cookie `knx_csrf`. Sin él: **403** `Token CSRF inválido`.                                                                                                                                                                             |
-| Auditoría  | Toda mutación de `UserAuth` con `@Audit(accion, tipo)` queda en `audit_event` **en éxito y en fallo**, con el actor de la sesión, `requestId` y el cuerpo redactado (claves tipo `password`, `token`, `secret`, `cookie`, `api-key` se reemplazan por `[redacted]`). Si la auditoría falla, la operación **no** se revierte. |
-| M2M        | `X-Api-Key` (`ServiceAuthGuard`) en `/internal/*`. Sin key: **401** `API key requerida`; inválida: **401** `API key inválida`. Sin CSRF y sin rate limit.                                                                                                                                                                    |
-| Rate limit | Por IP: `RATE_LIMIT_MAX` por `RATE_LIMIT_TTL_SECONDS` (300 / 60 s por defecto). `/internal/*` y `/health` no tienen límite. Exceso: **429**.                                                                                                                                                                                 |
-| Versión    | `X-Service-Version` en todas las respuestas.                                                                                                                                                                                                                                                                                 |
-| Paginación | Cursor opaco (`nextCursor`). En identidad el cursor lo emite el adaptador (auth-bff o Keycloak); en auditoría y settings es un UUIDv7.                                                                                                                                                                                       |
+| Tema       | Regla (según el código)                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prefijo    | `/api/admin/v1` (`GLOBAL_PREFIX` en `src/bootstrap.ts`).                                                                                                                                                                                                                                                                                                                                                   |
+| Errores    | `application/problem+json` (RFC 9457) vía `ProblemDetailsFilter`. Validación Zod: **400** con `errors`.                                                                                                                                                                                                                                                                                                    |
+| Sesión     | Cookie `knx_sid` (httpOnly). Este BFF **no emite** la sesión: la lee del mismo store Redis (o de la cookie JWE con las mismas claves) que escribe `konnectere-auth-bff`.                                                                                                                                                                                                                                   |
+| Permisos   | `@RequirePermissions(...)` del `PermissionsGuard` de bff-kit. Modo **any**: basta un permiso de la lista. `platform:admin` satisface cualquiera. Sin permiso: **403** `Permisos insuficientes`.                                                                                                                                                                                                            |
+| CSRF       | Métodos no seguros (`POST`, `PUT`, `PATCH`, `DELETE`) con sesión exigen un origen permitido (`Origin` del propio host o de `ALLOWED_ORIGINS`/`APP_BASE_URL`, o `Sec-Fetch-Site: same-origin`; si no, **403** `Origen de la solicitud no permitido`) y `X-CSRF-Token` igual a la cookie CSRF (`__Host-knx_csrf` con `COOKIE_SECURE=true`, `knx_csrf` en http local). Sin él: **403** `Token CSRF inválido`. |
+| Auditoría  | Toda mutación de `UserAuth` con `@Audit(accion, tipo)` queda en `audit_event` **en éxito y en fallo**, con el actor de la sesión, `requestId` y el cuerpo redactado (claves tipo `password`, `token`, `secret`, `cookie`, `api-key` se reemplazan por `[redacted]`). Si la auditoría falla, la operación **no** se revierte.                                                                               |
+| M2M        | `X-Api-Key` (`ServiceAuthGuard`) en `/internal/*`. Sin key: **401** `API key requerida`; inválida: **401** `API key inválida`. Sin CSRF y sin rate limit.                                                                                                                                                                                                                                                  |
+| Rate limit | Por IP: `RATE_LIMIT_MAX` por `RATE_LIMIT_TTL_SECONDS` (300 / 60 s por defecto). `/internal/*` y `/health` no tienen límite. Exceso: **429**.                                                                                                                                                                                                                                                               |
+| Versión    | `X-Service-Version` en todas las respuestas.                                                                                                                                                                                                                                                                                                                                                               |
+| Paginación | Cursor opaco (`nextCursor`). En identidad el cursor lo emite el adaptador (auth-bff o Keycloak); en auditoría y settings es un UUIDv7.                                                                                                                                                                                                                                                                     |
 
 Permisos usados en este BFF (`modulo:recurso.accion`): `admin:users.read|write`, `admin:roles.read|write`,
 `admin:permissions.read|write`, `admin:audit.read`, `admin:audit.verify`, `admin:data-audit.read`, `admin:settings.read|write`, `admin:system.read`.
@@ -30,7 +30,8 @@ Permisos usados en este BFF (`modulo:recurso.accion`): `admin:users.read|write`,
 ```bash
 export ADMIN=http://localhost:3002/api/admin/v1
 export SID='<SID>'          # cookie knx_sid (la emite auth-bff)
-export CSRF='<CSRF>'        # cookie knx_csrf = header X-CSRF-Token en escrituras
+export CSRF='<CSRF>'        # cookie knx_csrf (__Host-knx_csrf con COOKIE_SECURE=true) = header X-CSRF-Token
+export ORIGIN=http://localhost:5173 # APP_BASE_URL: las escrituras con sesión mandan Origin
 export API_KEY='<API_KEY>'  # clave M2M de este consumidor (su hash va en SERVICE_API_KEYS de admin-bff)
 ```
 
@@ -223,7 +224,7 @@ curl -s "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/events?limit=5" -b "k
 - **Respuesta:** `201` (salida del adaptador: `{ user, invitation }`). **400** reglas; **409** duplicado; **422** política de contraseña o referencia inexistente (según adaptador).
 
 ```bash
-curl -s -X POST "$ADMIN/users" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$ADMIN/users" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
   -d '{"email":"nuevo.usuario@example.test","displayName":"Nuevo Usuario","invite":true,"roleIds":["0195e100-0000-7000-8000-000000000010"]}'
 ```
 
@@ -248,7 +249,7 @@ curl -s -X POST "$ADMIN/users" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" -H 'Co
 - **Respuesta:** `200 UserDetail`.
 
 ```bash
-curl -s -X PATCH "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X PATCH "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"displayName":"Ana P. Rodríguez"}'
 ```
 
@@ -277,7 +278,7 @@ curl -s -X PATCH "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d" -b "knx_sid
 - **Respuesta:** `204`.
 
 ```bash
-curl -i -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/enable" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/enable" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -290,7 +291,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `200 { sessionsRevoked }`. Con `keycloak` el valor es `null`. Con `konnectere-auth` y `SESSION_STRATEGY=redis` es el número de sesiones revocadas.
 
 ```bash
-curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/disable" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/disable" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```json
@@ -303,7 +304,7 @@ curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/disable" -b "
 - **Respuesta:** `204`. Limpia intentos fallidos y bloqueo (con `keycloak`, borra el estado de brute-force).
 
 ```bash
-curl -i -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/unlock" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/unlock" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -317,7 +318,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `200 { expiresAt, sessionsRevoked }`. Con `keycloak` `expiresAt` es `null` y se dispara la acción `UPDATE_PASSWORD` por correo del propio IdP. **422** si el usuario no tiene email (keycloak).
 
 ```bash
-curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/force-reset" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/force-reset" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"revokeSessions":true}'
 ```
 
@@ -331,7 +332,7 @@ curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/force-reset" 
 - **Respuesta:** `200 { revoked }`. **409** con `SESSION_STRATEGY=jwt` en auth-bff (no hay revocación server-side).
 
 ```bash
-curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/sessions/revoke" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/sessions/revoke" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```json
@@ -344,7 +345,7 @@ curl -s -X POST "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/sessions/revo
 - **Respuesta:** `204`. Con `keycloak`, desvincular la identidad nativa responde **501**.
 
 ```bash
-curl -i -X DELETE "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/identities/0195f700-0000-7000-8000-0000000000b1" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X DELETE "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/identities/0195f700-0000-7000-8000-0000000000b1" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -357,7 +358,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `204`. Idempotente.
 
 ```bash
-curl -i -X PUT "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/roles/0195e100-0000-7000-8000-000000000010" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X PUT "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/roles/0195e100-0000-7000-8000-000000000010" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -370,7 +371,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `204`. Idempotente.
 
 ```bash
-curl -i -X DELETE "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/roles/0195e100-0000-7000-8000-000000000010" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X DELETE "$ADMIN/users/0195f3c2-8a1e-7d4b-9c2a-5e6f7a8b9c0d/roles/0195e100-0000-7000-8000-000000000010" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -434,7 +435,7 @@ curl -s "$ADMIN/roles/0195e100-0000-7000-8000-000000000010" -b "knx_sid=$SID"
 - **Respuesta:** `201 Role`. **409** duplicado.
 
 ```bash
-curl -s -X POST "$ADMIN/roles" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$ADMIN/roles" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
   -d '{"name":"crm-supervisor","description":"Supervisa pipelines","permissionIds":["0195e200-0000-7000-8000-000000000020"]}'
 ```
 
@@ -455,7 +456,7 @@ curl -s -X POST "$ADMIN/roles" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" -H 'Co
 - **Respuesta:** `200 Role`. **400** `sin cambios`.
 
 ```bash
-curl -s -X PATCH "$ADMIN/roles/0195e100-0000-7000-8000-000000000011" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X PATCH "$ADMIN/roles/0195e100-0000-7000-8000-000000000011" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"description":null}'
 ```
 
@@ -475,7 +476,7 @@ curl -s -X PATCH "$ADMIN/roles/0195e100-0000-7000-8000-000000000011" -b "knx_sid
 - **Respuesta:** `204`.
 
 ```bash
-curl -i -X DELETE "$ADMIN/roles/0195e100-0000-7000-8000-000000000011" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X DELETE "$ADMIN/roles/0195e100-0000-7000-8000-000000000011" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -489,7 +490,7 @@ HTTP/1.1 204 No Content
 - **Respuesta:** `200 Role`.
 
 ```bash
-curl -s -X PUT "$ADMIN/roles/0195e100-0000-7000-8000-000000000010/permissions" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X PUT "$ADMIN/roles/0195e100-0000-7000-8000-000000000010/permissions" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"permissionIds":["0195e200-0000-7000-8000-000000000020"]}'
 ```
 
@@ -530,7 +531,7 @@ curl -s "$ADMIN/permissions" -b "knx_sid=$SID"
 - **Respuesta:** `201 Permission`. **400** formato inválido. **409** duplicado.
 
 ```bash
-curl -s -X POST "$ADMIN/permissions" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+curl -s -X POST "$ADMIN/permissions" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
   -d '{"name":"crm:pipelines.write","description":"Editar pipelines"}'
 ```
 
@@ -549,7 +550,7 @@ curl -s -X POST "$ADMIN/permissions" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" 
 - **Respuesta:** `200 Permission`.
 
 ```bash
-curl -s -X PATCH "$ADMIN/permissions/0195e200-0000-7000-8000-000000000030" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X PATCH "$ADMIN/permissions/0195e200-0000-7000-8000-000000000030" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"description":"Editar pipelines y etapas"}'
 ```
 
@@ -567,7 +568,7 @@ curl -s -X PATCH "$ADMIN/permissions/0195e200-0000-7000-8000-000000000030" -b "k
 - **Respuesta:** `204`.
 
 ```bash
-curl -i -X DELETE "$ADMIN/permissions/0195e200-0000-7000-8000-000000000030" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -i -X DELETE "$ADMIN/permissions/0195e200-0000-7000-8000-000000000030" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```http
@@ -1022,7 +1023,7 @@ curl -s "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID"
 - **Respuestas:** `200 SettingView`. **400** `value: <motivo>` si no cumple el esquema (por ejemplo, número fuera de rango o string con formato incorrecto). **404** clave desconocida.
 
 ```bash
-curl -s -X PUT "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF" \
+curl -s -X PUT "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -d '{"value":60}'
 ```
 
@@ -1049,7 +1050,7 @@ curl -s -X PUT "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID" -
 - **Respuesta:** `200 SettingView` con `isDefault: true`.
 
 ```bash
-curl -s -X DELETE "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID" -H "X-CSRF-Token: $CSRF"
+curl -s -X DELETE "$ADMIN/settings/security.sessionIdleMinutes" -b "knx_sid=$SID; knx_csrf=$CSRF" -H "X-CSRF-Token: $CSRF" -H "Origin: $ORIGIN"
 ```
 
 ```json

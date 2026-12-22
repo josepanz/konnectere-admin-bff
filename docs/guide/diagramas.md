@@ -20,7 +20,7 @@ sequenceDiagram
     alt sin sesión o expirada
         AD-->>SH: 401 problem+json
     else sesión válida
-        AD->>AD: CsrfGuard: cookie knx_csrf == X-CSRF-Token
+        AD->>AD: CsrfGuard: Origin permitido y cookie __Host-knx_csrf == X-CSRF-Token
         alt CSRF inválido
             AD-->>SH: 403 Token CSRF inválido
         else CSRF válido
