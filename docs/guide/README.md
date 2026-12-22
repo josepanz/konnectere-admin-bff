@@ -20,7 +20,8 @@ Base de la API: `/api/admin/v1`. Puerto local: `3002`.
 ## Lectura rápida
 
 - Este BFF **no emite sesiones**: valida `knx_sid` del mismo store que `konnectere-auth-bff`.
-- Escrituras: cookie `knx_sid` + header `X-CSRF-Token` + permiso `admin:*` (o `platform:admin`).
+- Escrituras: cookie `knx_sid` + `Origin` permitido + header `X-CSRF-Token` + permiso `admin:*` (o `platform:admin`).
+- Cookies: `COOKIE_PREFIX`, `COOKIE_SECURE` y `COOKIE_DOMAIN` iguales a auth-bff (ver [configuracion.md](./configuracion.md#cookies-y-csrf-iguales-a-konnectere-auth-bff)).
 - Otro servicio que reporte auditoría: `POST /internal/audit-events` con `X-Api-Key` e `Idempotency-Key`.
 - Auditoría del ecosistema: `GET /audit/*` (`admin:audit.read|verify`, `admin:data-audit.read`); los BFF envían eventos y cambios de datos a `POST /internal/audit-events` y `/internal/data-changes`; guardian se suma con `AUDIT_EXTERNAL_SOURCES=guardian`.
 - Identidad: `IDENTITY_ADMIN_ADAPTER=konnectere-auth` (default) o `keycloak`.
