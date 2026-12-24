@@ -204,10 +204,10 @@ describe('admin-bff e2e', () => {
         await custom.app.close();
       });
 
-      it('COOKIE_PREFIX=acme: lee acme_sid y __Host-acme_csrf; los nombres knx_* no sirven', async () => {
+      it('COOKIE_PREFIX=acme: lee __Host-acme_sid y __Host-acme_csrf; los nombres knx_* no sirven', async () => {
         const acme = await boot({ COOKIE_PREFIX: 'acme' });
         const names = cookieNames({ prefix: 'acme', secure: true });
-        expect(names).toEqual({ session: 'acme_sid', csrf: '__Host-acme_csrf' });
+        expect(names).toEqual({ session: '__Host-acme_sid', csrf: '__Host-acme_csrf' });
         const ok = loginAs(acme.redis, all, 'user-admin-1', names);
         const knx = loginAs(acme.redis, all);
         const server = acme.app.getHttpServer();
@@ -230,7 +230,7 @@ describe('admin-bff e2e', () => {
         const docs = await request(server).get(`${B}/docs-json`).expect(200);
         expect(docs.body.components.securitySchemes.session).toMatchObject({
           in: 'cookie',
-          name: 'acme_sid',
+          name: '__Host-acme_sid',
         });
         await acme.app.close();
       });
