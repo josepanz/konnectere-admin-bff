@@ -1,3 +1,9 @@
+## [1.7.0-beta.1](https://github.com/josepanz/konnectere-admin-bff/compare/v1.6.0...v1.7.0-beta.1) (2026-12-24)
+
+### Features
+
+* **cookies:** sesión __Host-<prefijo>_sid con bff-kit 1.16 ([01db501](https://github.com/josepanz/konnectere-admin-bff/commit/01db5019fa003c90e8071945ba8eb2253377170d))
+
 ## [1.6.0](https://github.com/josepanz/konnectere-admin-bff/compare/v1.5.0...v1.6.0) (2026-12-22)
 
 ### Features
