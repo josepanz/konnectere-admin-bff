@@ -16,5 +16,5 @@ labels:
     includeSelectors: true
 images:
   - name: konnectere-admin-bff
-    newName: ghcr.io/josepanz/konnectere-admin-bff
+    newName: ghcr.io/konnectere/konnectere-admin-bff
     newTag: 0.0.0
