@@ -1,7 +1,7 @@
 # konnectere-admin-bff
 
-[![CI](https://github.com/josepanz/konnectere-admin-bff/actions/workflows/ci.yml/badge.svg)](https://github.com/josepanz/konnectere-admin-bff/actions/workflows/ci.yml)
-[![Release](https://github.com/josepanz/konnectere-admin-bff/actions/workflows/release.yml/badge.svg)](https://github.com/josepanz/konnectere-admin-bff/actions/workflows/release.yml)
+[![CI](https://github.com/konnectere/konnectere-admin-bff/actions/workflows/ci.yml/badge.svg)](https://github.com/konnectere/konnectere-admin-bff/actions/workflows/ci.yml)
+[![Release](https://github.com/konnectere/konnectere-admin-bff/actions/workflows/release.yml/badge.svg)](https://github.com/konnectere/konnectere-admin-bff/actions/workflows/release.yml)
 
 BFF NestJS del módulo **admin** de Konnectere: usuarios, roles y permisos (vía `IdentityAdminPort`), auditoría
 central, configuración del sistema y estado de los módulos. Puerto **3002**, prefijo `/api/admin/v1`.
@@ -131,7 +131,7 @@ alojado en un mismo proceso decide por su cuenta; el SDK es uno por proceso.
   cliente no mandó uno.
 
 Guía completa (variables, visor local con Jaeger, flujo de punta a punta):
-[konnectere-platform/docs/guide/observabilidad.md](https://github.com/josepanz/konnectere-platform/blob/develop/docs/guide/observabilidad.md).
+[konnectere-platform/docs/guide/observabilidad.md](https://github.com/konnectere/konnectere-platform/blob/develop/docs/guide/observabilidad.md).
 
 ## Correr con el compose del platform
 
