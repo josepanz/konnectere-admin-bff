@@ -2,9 +2,9 @@
 
 Guía paso a paso: levantar en local, migrar, desplegar en Kubernetes, integrar otro BFF por M2M y agregar un endpoint.
 
-Referencias: [ADR 0013 (migraciones como Job e imagen mínima)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md),
-[ADR 0004 (sesión Redis, cookie, CSRF)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0004-sesion-redis-cookie-csrf.md),
-[ADR 0005 (permisos)](https://github.com/josepanz/konnectere-platform/blob/develop/docs/adr/0005-permisos.md).
+Referencias: [ADR 0013 (migraciones como Job e imagen mínima)](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0013-migraciones-como-job-e-imagen-minima.md),
+[ADR 0004 (sesión Redis, cookie, CSRF)](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0004-sesion-redis-cookie-csrf.md),
+[ADR 0005 (permisos)](https://github.com/konnectere/konnectere-platform/blob/develop/docs/adr/0005-permisos.md).
 
 ---
 
@@ -15,7 +15,7 @@ Referencias: [ADR 0013 (migraciones como Job e imagen mínima)](https://github.c
 | Node.js               | `>= 24` (`.nvmrc`) | Runtime.                                                                           |
 | pnpm                  | `12.29.0`          | **Único gestor de paquetes.**                                                      |
 | Docker Desktop        | reciente           | Stack local y build (opcional).                                                    |
-| GitHub CLI (`gh`)     | autenticado        | Token con `read:packages` para `@josepanz/*`.                                      |
+| GitHub CLI (`gh`)     | autenticado        | Token con `read:packages` para `@konnectere/*`.                                    |
 | `konnectere-auth-bff` | corriendo          | Emite las sesiones y responde la API interna de identidad (adaptador por defecto). |
 
 Este BFF **no emite sesiones**: para probar un flujo real hace falta iniciar sesión contra auth-bff en el mismo Redis (o con las mismas claves JWE).
@@ -97,7 +97,7 @@ Los tests de integración (`test/integration/*.int.test.ts`) necesitan Postgres 
 
 ## 3. Migraciones (ADR 0013)
 
-1. El runtime **no migra**. La migración corre desde el target `migrate` de la misma imagen (`prisma migrate deploy`), publicado como `ghcr.io/josepanz/konnectere-admin-bff-migrate`.
+1. El runtime **no migra**. La migración corre desde el target `migrate` de la misma imagen (`prisma migrate deploy`), publicado como `ghcr.io/konnectere/konnectere-admin-bff-migrate`.
 2. En Kubernetes es un **Job** (`k8s/components/migrate/job-migrate.yaml`), incluido por cada overlay. El pipeline borra el Job anterior, aplica sólo el Job, espera a que termine y luego aplica el resto. Si el Job falla, el Deployment no se toca.
 3. Migraciones **expandir/contraer**: compatibles con la versión anterior de la app durante el rollout.
 4. Migraciones nuevas sólo con `pnpm db:migrate:dev` en local. Nunca resetear bases compartidas.

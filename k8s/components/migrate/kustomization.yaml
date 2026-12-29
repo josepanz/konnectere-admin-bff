@@ -6,5 +6,5 @@ resources:
   - job-migrate.yaml
 images:
   - name: konnectere-admin-bff-migrate
-    newName: ghcr.io/josepanz/konnectere-admin-bff-migrate
+    newName: ghcr.io/konnectere/konnectere-admin-bff-migrate
     newTag: 0.0.0
